@@ -18,12 +18,20 @@ The SEDOO portal uses JavaScript-based download links that cannot be
 fetched programmatically. The user must download the data manually:
 
   1. Visit https://doi.org/10.6096/13
-  2. Navigate to the data files
-  3. Download the CSV(s) of interest, typically:
-       dh_*_rgi60_pergla_rates.csv  (per-glacier rates)
-  4. Place files in glacier_data/hugonnet/
+  2. Download the relevant TAR files. They are paired by RGI region:
+       01_02_rgi60_*.tar  : Alaska + Western Canada/US
+       03_04_rgi60_*.tar  : Arctic Canada North + South
+       05_06_rgi60_*.tar  : Greenland Periphery + Iceland
+       07_08_rgi60_*.tar  : Svalbard + Scandinavia
+       09_10_rgi60_*.tar  : Russian Arctic + North Asia
+       11_12_rgi60_*.tar  : Central Europe + Caucasus
+       13_14_rgi60_*.tar  : Central Asia + South Asia West
+       15_16_rgi60_*.tar  : South Asia East + Low Latitudes
+       17_18_rgi60_*.tar  : Southern Andes + New Zealand
+       19_19_rgi60_*.tar  : Antarctic and Subantarctic
+  3. Place the .tar files in glacier_data/hugonnet/
 
-The loader auto-detects files in that directory.
+The loader auto-extracts .tar files and detects CSVs inside.
 
 Schema (per-glacier rates files)
 --------------------------------
@@ -42,6 +50,7 @@ Each row is one glacier-period combination with columns:
 
 from __future__ import annotations
 
+import tarfile
 from pathlib import Path
 
 import pandas as pd
@@ -52,8 +61,48 @@ HUGONNET_DIR = DATA_DIR.parent / "glacier_data" / "hugonnet"
 HUGONNET_DOI = "https://doi.org/10.6096/13"
 
 
+def extract_tar_files(directory=None, force=False):
+    """Auto-extract any .tar files in the Hugonnet data directory.
+
+    Parameters
+    ----------
+    directory : Path, optional
+        Defaults to HUGONNET_DIR.
+    force : bool
+        Re-extract even if the destination directory already exists.
+
+    Returns
+    -------
+    list of Path
+        Directories where each tar was extracted.
+    """
+    if directory is None:
+        directory = HUGONNET_DIR
+    directory = Path(directory)
+    if not directory.exists():
+        return []
+
+    extracted_dirs = []
+    for tar_path in sorted(directory.glob("*.tar")):
+        extract_dir = directory / tar_path.stem
+        if extract_dir.exists() and not force:
+            extracted_dirs.append(extract_dir)
+            continue
+
+        print(f"  Extracting {tar_path.name}...")
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(tar_path, "r") as tar:
+            tar.extractall(extract_dir, filter="data")
+        extracted_dirs.append(extract_dir)
+        print(f"    Extracted to: {extract_dir}")
+
+    return extracted_dirs
+
+
 def find_hugonnet_files(directory=None):
     """Find Hugonnet 2021 CSV files in the local data directory.
+
+    Auto-extracts any TAR files first.
 
     Parameters
     ----------
@@ -70,8 +119,15 @@ def find_hugonnet_files(directory=None):
     directory = Path(directory)
     if not directory.exists():
         return []
-    # Match common Hugonnet file naming patterns
+
+    # Auto-extract any tar files first
+    extract_tar_files(directory)
+
+    # Match common Hugonnet file naming patterns (recursive)
     patterns = [
+        "**/*pergla*.csv",
+        "**/dh_*.csv",
+        "**/*rates*.csv",
         "*pergla*.csv",
         "dh_*.csv",
         "*rates*.csv",
