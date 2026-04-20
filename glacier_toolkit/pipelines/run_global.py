@@ -54,8 +54,8 @@ def main():
     parser.add_argument(
         "--years",
         type=str,
-        default="1985,1990,1995,2000,2005,2010,2015,2020,2024",
-        help="Comma-separated years to compute (default: 9 sampled years)",
+        default=",".join(str(y) for y in range(1985, 2025)),
+        help="Comma-separated years to compute (default: every year 1985-2024)",
     )
     parser.add_argument("--ndsi-threshold", type=float, default=0.40)
     parser.add_argument("--batch-size", type=int, default=100)
