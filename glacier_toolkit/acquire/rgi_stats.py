@@ -186,9 +186,9 @@ def enrich_with_rgi(our_df, rgi_df=None, glims_col="glac_id"):
             # placeholder with the RGI-derived value; preserve user overrides
             # (marine/lake) exactly.
             rgi_has_value = merged["terminus_type_rgi"].notna()
-            default_placeholder = (
-                (merged["terminus_type"] == "land") | merged["terminus_type"].isna()
-            )
+            default_placeholder = (merged["terminus_type"] == "land") | merged[
+                "terminus_type"
+            ].isna()
             to_overwrite = rgi_has_value & default_placeholder
             merged.loc[to_overwrite, "terminus_type"] = merged.loc[
                 to_overwrite, "terminus_type_rgi"
