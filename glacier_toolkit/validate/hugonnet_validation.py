@@ -79,11 +79,15 @@ def match_glaciers_by_rgi(our_df, hugonnet_df):
     if hugo_col not in hugonnet_df.columns:
         return pd.DataFrame()
 
-    # Normalize both sides
+    # Normalize both sides and drop rows where normalization failed
+    # (otherwise None keys on both sides cross-join in the inner merge).
     our = our_df.copy()
     hugo = hugonnet_df.copy()
     our["_rgi_key"] = our[our_col].apply(_normalize_rgi_id)
     hugo["_rgi_key"] = hugo[hugo_col].apply(_normalize_rgi_id)
+
+    our = our[our["_rgi_key"].notna()]
+    hugo = hugo[hugo["_rgi_key"].notna()]
 
     merged = pd.merge(our, hugo, on="_rgi_key", how="inner", suffixes=("_ours", "_hugo"))
     return merged

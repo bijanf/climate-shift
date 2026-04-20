@@ -152,7 +152,15 @@ def main():
         prepped = prepare_for_regression(combined)
 
         region_cols = [c for c in prepped.columns if c.startswith("region_")]
-        terminus_cols = [c for c in prepped.columns if c.startswith("terminus_")]
+        # Only include numeric dummies (terminus_land, terminus_marine). Exclude
+        # the raw string columns terminus_type and terminus_type_rgi, which would
+        # fail the .astype(float) cast inside multivariate_regression.
+        string_terminus_cols = {"terminus_type", "terminus_type_rgi"}
+        terminus_cols = [
+            c
+            for c in prepped.columns
+            if c.startswith("terminus_") and c not in string_terminus_cols
+        ]
         predictors = (
             ["warming_rate_c_per_decade"]
             + (["log_area"] if "log_area" in prepped.columns else [])
@@ -169,7 +177,9 @@ def main():
         if warming_coef:
             beta = warming_coef.get("beta")
             p = warming_coef.get("p")
-            print(f"    warming coefficient (after controls): beta={beta:+.3f}, p={p:.3g}")
+            beta_str = f"{beta:+.3f}" if beta is not None else "?"
+            p_str = f"{p:.3g}" if p is not None else "?"
+            print(f"    warming coefficient (after controls): beta={beta_str}, p={p_str}")
 
         # Partial correlation controlling for all covariates
         pc_covariates = (
