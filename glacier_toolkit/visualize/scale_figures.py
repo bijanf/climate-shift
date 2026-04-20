@@ -367,6 +367,134 @@ def figure_world_map_scale(combined_df, filename=None):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# Figure 9: Hugonnet 2021 cross-validation
+# ══════════════════════════════════════════════════════════════════════════════
+
+
+def figure_hugonnet_validation(matched_df, stats_dict=None, filename=None):
+    """Scatter of our retreat rate vs Hugonnet per-glacier mass balance.
+
+    If our pipeline is physically sensible, glaciers with negative area
+    trend (km²/yr) should also have negative Hugonnet mass balance (m w.e./yr).
+    A positive correlation confirms our NDSI satellite approach agrees with
+    the Nature 2021 Hugonnet DEM-differencing dataset.
+
+    Parameters
+    ----------
+    matched_df : pandas.DataFrame
+        From validate.hugonnet_validation.match_glaciers_by_rgi().
+        Must have retreat_rate_km2_per_year and dmdtda columns.
+    stats_dict : dict, optional
+        From validate.hugonnet_validation.validate_retreat_vs_mass_balance().
+        If provided, the headline stats appear in an annotation box.
+    filename : Path, optional
+
+    Returns
+    -------
+    Path
+    """
+    apply_paper_style()
+
+    df = matched_df.dropna(subset=["retreat_rate_km2_per_year", "dmdtda"])
+
+    fig, ax = plt.subplots(figsize=(7, 5.5))
+
+    # Color by region if available
+    region_col = None
+    for cand in ("glacier_region", "glacier_region_ours", "glacier_region_hugo"):
+        if cand in df.columns:
+            region_col = cand
+            break
+
+    if region_col:
+        regions = sorted(df[region_col].dropna().unique())
+        cmap = plt.get_cmap("tab10")
+        for i, region in enumerate(regions):
+            g = df[df[region_col] == region]
+            ax.scatter(
+                g["retreat_rate_km2_per_year"],
+                g["dmdtda"],
+                s=18,
+                c=[cmap(i % 10)],
+                alpha=0.6,
+                edgecolors="white",
+                linewidths=0.3,
+                label=f"{region} (n={len(g)})",
+                zorder=3,
+            )
+        ax.legend(loc="lower right", fontsize=7, framealpha=0.9)
+    else:
+        ax.scatter(
+            df["retreat_rate_km2_per_year"],
+            df["dmdtda"],
+            s=18,
+            c="#1976D2",
+            alpha=0.5,
+            edgecolors="white",
+            linewidths=0.3,
+            zorder=3,
+        )
+
+    # Regression line
+    if len(df) >= 5:
+        fit = stats.linregress(df["retreat_rate_km2_per_year"], df["dmdtda"])
+        x_line = np.array(
+            [df["retreat_rate_km2_per_year"].min(), df["retreat_rate_km2_per_year"].max()]
+        )
+        y_line = fit.intercept + fit.slope * x_line
+        ax.plot(
+            x_line,
+            y_line,
+            color="#222222",
+            lw=1.5,
+            ls="--",
+            zorder=4,
+            label=f"OLS: slope={fit.slope:+.3g}, R²={fit.rvalue**2:.3f}",
+        )
+
+    ax.axhline(0, color="#888888", lw=0.4, ls=":", zorder=1)
+    ax.axvline(0, color="#888888", lw=0.4, ls=":", zorder=1)
+    ax.set_xlabel("Our area trend (km²/year, NDSI from Landsat 1985–2024)")
+    ax.set_ylabel("Hugonnet 2021 specific mass balance (m w.e./yr, 2000–2019)")
+    ax.set_title(
+        "Cross-validation: our satellite areas vs. Hugonnet 2021 mass balance",
+        fontsize=10,
+        fontweight="bold",
+        pad=8,
+    )
+    ax.grid(True, alpha=0.3, lw=0.3)
+
+    # Stats box
+    if stats_dict:
+        stats_text = (
+            f"n = {stats_dict.get('n_matched', '?')}\n"
+            f"Pearson r = {stats_dict.get('pearson_r', float('nan')):+.3f}\n"
+            f"Spearman ρ = {stats_dict.get('spearman_r', float('nan')):+.3f}\n"
+            f"p = {stats_dict.get('pearson_p', float('nan')):.2g}"
+        )
+        ax.text(
+            0.02,
+            0.97,
+            stats_text,
+            transform=ax.transAxes,
+            fontsize=9,
+            color="#222222",
+            va="top",
+            ha="left",
+            family="monospace",
+            bbox=dict(
+                boxstyle="round,pad=0.4",
+                facecolor="white",
+                alpha=0.9,
+                edgecolor="#888888",
+            ),
+        )
+
+    fig.tight_layout()
+    return _save_paper_fig(fig, filename or PAPER_OUT_DIR / "fig9_hugonnet_validation.pdf")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # Helper: load combined results
 # ══════════════════════════════════════════════════════════════════════════════
 
