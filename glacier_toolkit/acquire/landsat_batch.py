@@ -222,11 +222,16 @@ def compute_areas_for_glacier_batch(
     n_batches = (n + batch_size - 1) // batch_size
     print(f"  {n} glaciers in {n_batches} batches of {batch_size}")
 
-    # Resume from cache if present
+    # Resume from cache if present. Tolerate empty/corrupt cache files
+    # (common after a prior run was killed before writing any rows).
     existing = pd.DataFrame()
-    if cache_path and Path(cache_path).exists():
-        existing = pd.read_csv(cache_path)
-        print(f"  Resuming from cache: {len(existing)} (glacier, year) entries already done")
+    if cache_path and Path(cache_path).exists() and Path(cache_path).stat().st_size > 0:
+        try:
+            existing = pd.read_csv(cache_path)
+            print(f"  Resuming from cache: {len(existing)} (glacier, year) entries already done")
+        except pd.errors.EmptyDataError:
+            print(f"  Cache file {cache_path} is empty — starting fresh")
+            existing = pd.DataFrame()
 
     done_keys = set()
     if not existing.empty and {"glac_id", "year"} <= set(existing.columns):
