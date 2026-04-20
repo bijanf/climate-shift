@@ -152,11 +152,23 @@ After running `glacier-analyze --name columbia`, you get:
 
 Plus a `columbia_caption.txt` with an auto-generated Instagram caption + hashtags, ready to post.
 
-### Phase 2 (in progress): scaling to 200,000+ glaciers for Nature Geoscience
+### Phase 2 (in progress): scaling to thousands of glaciers for Nature Communications
 
 The toolkit now supports **server-side GEE batch processing** that scales the
-climate-glacier coupling analysis to thousands of glaciers per region. Proof of
-concept on **500 glaciers across 5 regions**:
+climate-glacier coupling analysis to thousands of glaciers per region.
+
+**Latest preview** (Iceland + Scandinavia + New Zealand, n = 1,367 glaciers,
+top-1000 per region where available):
+
+| Metric | Value |
+|---|---|
+| Pooled cross-region Spearman ρ | **−0.522** (p = 1.9 × 10⁻⁹⁶) |
+| Hugonnet 2021 validation Spearman ρ | **+0.224** (p = 9.8 × 10⁻¹⁵, n = 1,162) |
+| RGI match rate | 86% |
+| Multi-variate R² (size/region/terminus) | 0.118 |
+| Partial Spearman ρ (after controls) | +0.110 (p = 4.7 × 10⁻⁵) |
+
+Originally designed as a proof of concept on **500 glaciers across 5 regions**:
 
 | Region | n | Spearman ρ | p-value |
 |---|---|---|---|
