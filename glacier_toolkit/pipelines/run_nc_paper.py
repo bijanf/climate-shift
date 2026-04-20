@@ -97,6 +97,25 @@ def main():
         print(f"    region {region_id:02d}: {len(df)} glaciers ({f.name})")
 
     combined = pd.concat(dfs, ignore_index=True)
+
+    # Ensure RGI enrichment even for older per-region CSVs that don't have
+    # rgi_id. Safe to call if already enriched — enrich_with_rgi re-merges.
+    if "rgi_id" not in combined.columns or combined["rgi_id"].isna().all():
+        try:
+            from glacier_toolkit.acquire.rgi_stats import enrich_with_rgi
+
+            print("  Enriching combined dataframe with RGI metadata...")
+            combined = enrich_with_rgi(combined)
+            n_matched = combined["rgi_id"].notna().sum()
+            print(
+                f"    RGI match rate: {n_matched}/{len(combined)} "
+                f"({100 * n_matched / len(combined):.0f}%)"
+            )
+        except FileNotFoundError:
+            print("  RGI stats file not found — Hugonnet validation will use centroid fallback")
+        except Exception as exc:
+            print(f"  RGI enrichment failed: {exc}")
+
     combined.to_csv(PAPER_OUT_DIR / "global_results_combined.csv", index=False)
     print(f"  Combined: {len(combined)} glaciers across {len(dfs)} regions")
 
