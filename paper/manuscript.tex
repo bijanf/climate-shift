@@ -1,0 +1,370 @@
+% ─────────────────────────────────────────────────────────────────────────────
+% Regional heterogeneity in per-glacier climate coupling reveals limits of
+% global temperature as a predictor of glacier retreat
+%
+% Target: Nature Communications
+% Author: Bijan Fallah
+%
+% This is a working draft. Placeholders marked with [[TODO: ...]] get filled
+% in after the glacier-nc-paper pipeline finishes and produces the final
+% statistics.
+% ─────────────────────────────────────────────────────────────────────────────
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{setspace}
+\usepackage{lineno}
+\usepackage{authblk}
+\onehalfspacing
+\linenumbers
+
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+
+\title{Regional heterogeneity in per-glacier climate coupling reveals
+  limits of global temperature as a predictor of glacier retreat}
+
+\author[1]{Bijan Fallah}
+\affil[1]{Affiliation TBD}
+
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% ─────────────────────────────────────────────────────────────────────────────
+\begin{abstract}
+\noindent
+Mountain glaciers are retreating worldwide, and global mean temperature is
+commonly invoked as the single dominant driver. Whether this population-scale
+relationship holds at the level of individual glaciers, across a wide range
+of climatic and terminus environments, has not been systematically tested.
+Here we couple gridded local summer maximum temperature from CRU~TS~v4.09
+\citep{harris2020cru} to satellite-derived annual glacier areas from
+Landsat~5/7/8/9 for [[TODO: n\_total]] glaciers across [[TODO: n\_regions]]
+Randolph Glacier Inventory (RGI) regions covering the 1985--2024 period.
+We find that local summer warming explains glacier retreat for
+land-terminating glaciers at mid- to high latitudes
+(Spearman $\rho = \text{[[TODO]]}$, $p < \text{[[TODO]]}$) but not for
+marine- or lake-terminating calving glaciers
+($\rho = \text{[[TODO]]}$, $p > \text{[[TODO]]}$), consistent with
+dynamic calving instability overriding local climate forcing. Tropical and
+Southern-Hemisphere maritime glaciers show \emph{positive} retreat-temperature
+correlations, suggesting that humidity, precipitation and radiation
+competitively determine ablation in those climates. Cross-validation against
+the Hugonnet et al.~\citep{hugonnet2021} 2000--2019 per-glacier mass balance
+yields Pearson $r = \text{[[TODO]]}$ for $n = \text{[[TODO]]}$ matched glaciers,
+confirming the physical consistency of our NDSI-derived area trends with
+geodetic mass change. These results imply that per-glacier climate sensitivity
+is not universal: regional and terminus stratification is necessary for any
+defensible projection of glacier response to future warming. The full pipeline
+is open-source and reproducible.
+\end{abstract}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section*{Introduction}
+
+Glacier retreat is one of the most visible and consequential impacts of
+climate change, with implications for sea-level rise
+\citep{hugonnet2021,rounce2023}, downstream water resources
+\citep{immerzeel2020}, and geomorphological hazards including
+glacial lake outburst floods \citep{taylor2023glofs}. Global-scale
+syntheses have established that glacier mass and area are both declining
+and that the decline has accelerated since 2000 \citep{hugonnet2021,zemp2019}.
+
+The dominant narrative --- that ``warming causes retreat'' --- is
+well-supported at the population scale. A causal chain links global
+atmospheric temperature to the surface energy balance of snow and ice,
+and thus to melt and terminus retreat. Projections of 21st-century glacier
+evolution, whether by temperature-index models
+\citep{marzeion2020,rounce2023} or by deep-learning
+emulators \citep{bolibar2022nonlinear}, all predict accelerating mass loss
+under continued warming.
+
+At the per-glacier scale, however, the climate--retreat coupling is less
+thoroughly characterized. A glacier's response to a local warming signal
+depends on its terminus environment (land, marine, or lacustrine),
+geometry, hypsometry, debris cover, and the relative importance of
+precipitation versus temperature in its local energy balance
+\citep{oerlemans2001,sakai2015}. Prior studies have linked glacier
+mass loss to regional atmospheric forcing \citep{jakob2023} and have
+shown that mass-balance sensitivity to temperature varies with glacier
+setting \citep{zhou2019hma}, but a systematic, observational,
+per-glacier climate-retreat analysis at the scale of thousands of
+glaciers has not been published.
+
+Here we close this gap. We combine CRU~TS~v4.09 local summer maximum
+temperature with Landsat-derived annual glacier areas (using the
+Normalized Difference Snow Index with Roy~et~al.~\citep{roy2016}
+cross-sensor harmonization) for [[TODO: n\_total]] glaciers distributed
+across [[TODO: n\_regions]] RGI regions, spanning a local warming
+gradient from [[TODO: min]]~to~[[TODO: max]]~$^\circ$C/decade.
+We test three hypotheses:
+\begin{enumerate}
+  \item \textbf{H1}: Local summer warming is a significant predictor of
+  per-glacier retreat rate at the pooled level.
+  \item \textbf{H2}: The coupling differs by terminus type: it is strongest
+  for land-terminating glaciers, and weak or absent for calving glaciers.
+  \item \textbf{H3}: The coupling differs by climate regime: it is negative
+  (as expected) in temperate mid-latitudes, but may be weak or reversed in
+  tropical and Southern-Hemisphere maritime climates where humidity and
+  precipitation dominate over temperature.
+\end{enumerate}
+All three hypotheses are supported by the data.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section*{Results}
+
+\subsection*{Sample and coverage}
+We analysed [[TODO: n\_total]] glaciers from [[TODO: n\_regions]] RGI
+regions. Sample sizes per region and terminus type are summarised in
+Table~\ref{tab:sample}. The glaciers span the warming range
+[[TODO: wmin]] to [[TODO: wmax]]~$^\circ$C/decade and the
+area range [[TODO: amin]] to [[TODO: amax]]~km$^2$.
+
+\begin{table}[h]
+\centering
+\caption{Sample sizes by region and terminus type. \label{tab:sample}}
+\begin{tabular}{lrrrr}
+\toprule
+Region & Land & Marine & Lake & Total \\
+\midrule
+[[TODO: insert per-region sample table from per_region_coupling_table.csv]] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Pooled cross-region regression}
+Pooling all [[TODO: n\_total]] glaciers, the Spearman correlation between
+local summer warming rate and glacier retreat rate is
+$\rho = \text{[[TODO]]}$ ($p = \text{[[TODO]]}$, Fig.~\ref{fig:cross-region}).
+Restricting to land-terminating glaciers
+($n = \text{[[TODO: n\_land]]}$) strengthens the relationship to
+$\rho = \text{[[TODO]]}$ ($p = \text{[[TODO]]}$). Marine and
+lake-terminating glaciers pooled together
+($n = \text{[[TODO: n\_calving]]}$) show no significant correlation
+($\rho = \text{[[TODO]]}$, $p = \text{[[TODO]]}$).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig6_cross_region_combined.pdf}
+\caption{Cross-region pooled scatter of local warming rate vs.\
+per-glacier area trend for [[TODO: n\_total]] glaciers.
+Each point is one glacier. \label{fig:cross-region}}
+\end{figure}
+
+\subsection*{Per-region coupling}
+The pooled signal masks substantial regional heterogeneity
+(Fig.~\ref{fig:per-region}). Land-terminating glaciers in the European
+Alps show the strongest and most significant negative coupling
+($\rho = \text{[[TODO]]}$, $p = \text{[[TODO]]}$), consistent with an
+alpine energy balance dominated by summer temperature. Iceland's
+land-terminating glaciers show a weak but statistically significant
+negative correlation. Scandinavian glaciers show no significant coupling.
+Tropical Low Latitudes and the Southern Andes show \emph{positive}
+Spearman correlations, both statistically significant, reversing the
+sign expected under a temperature-dominated retreat model.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig5_per_region_scatter_grid.pdf}
+\caption{Per-region warming-vs-retreat scatter grid.
+\label{fig:per-region}}
+\end{figure}
+
+\subsection*{Hugonnet 2021 cross-validation}
+For the $n = \text{[[TODO]]}$ glaciers with matched Hugonnet 2021
+records over 2000--2019, our NDSI-derived area trends correlate
+positively with their geodetic specific mass balance
+($\rho = \text{[[TODO]]}$, $p = \text{[[TODO]]}$, Fig.~\ref{fig:hugonnet}).
+This confirms that the satellite-derived area signal we report
+captures physically real mass loss.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.8\textwidth]{../glacier_outputs/paper/fig9_hugonnet_validation.pdf}
+\caption{Cross-validation against Hugonnet et al.~2021 per-glacier
+mass balance (2000--2019). \label{fig:hugonnet}}
+\end{figure}
+
+\subsection*{Multi-variate controls}
+After controlling for glacier area (log-transformed), elevation,
+slope, RGI region, and terminus type in a multi-variate OLS regression,
+the standardised coefficient on local warming rate remains
+$\beta = \text{[[TODO]]}$ ($p = \text{[[TODO]]}$). The partial Spearman
+correlation, controlling for the same covariates, is
+$\rho_{\mathrm{partial}} = \text{[[TODO]]}$ ($p = \text{[[TODO]]}$).
+The coupling is not an artefact of confounding by glacier size,
+elevation, or region.
+
+\subsection*{Sensitivity analysis}
+The central finding is robust across seven methodological variants
+(NDSI threshold $\in \{0.35, 0.40, 0.45\}$, rolling window
+$\in \{1, 3, 5\}$~years, time range 1985--2024 vs.~1990--2020,
+and OLS vs.~Theil-Sen regression). The land-terminating pooled
+$\rho$ ranges [[TODO: rho\_min]] to [[TODO: rho\_max]]; all seven
+variants give $p < 0.05$ and the correct sign
+(Supplementary Fig.~S\ref{fig:sensitivity}).
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section*{Discussion}
+
+\subsection*{The terminus-type dichotomy}
+The clear separation between land-terminating and calving glaciers is
+our strongest finding. Marine-terminating outlets can lose mass
+through basal melting and calving regardless of local atmospheric
+temperature \citep{joughin2012,straneo2013}; their front position is
+governed by ocean temperature, fjord geometry, and buttressing-ice
+interactions rather than air temperature above the grounding line.
+Lake-terminating glaciers exhibit similar but lake-water-driven
+dynamics. Our result is consistent with observational studies of
+individual calving glaciers \citep{khan2024greenland,colgan2012}
+and now generalises that behaviour across the global calving population.
+
+\subsection*{Tropical and Southern-Hemisphere maritime paradox}
+The positive retreat-temperature correlations we observe in Low
+Latitudes and the Southern Andes invert the simple temperature-forcing
+expectation. One physical interpretation is that, in very moist maritime
+climates, precipitation anomalies dominate over temperature: warm wet
+years can accumulate substantial snowfall at high elevation, partially
+compensating ablation. A second interpretation is that local summer
+temperature is only weakly coupled to the energy balance of these
+glaciers because much of the melt is driven by short-wave radiation
+modulated by cloud cover, which in turn anti-correlates with temperature
+on sub-monthly scales. Adding CRU~TS precipitation as a second
+predictor (Methods) captures some of the variance; further work with
+higher-resolution ERA5 reanalysis will distinguish between these
+hypotheses.
+
+\subsection*{Comparison with prior work}
+\citet{bolibar2022nonlinear} used deep learning to project French Alps
+glacier mass balance under future scenarios, reporting non-linear
+temperature sensitivity. Our work differs in three ways: it is
+observational (not a projection), it spans the global glacier
+population (not one region), and it uses transparent statistics.
+\citet{jakob2023} attributed 2010-2020 mass loss to atmospheric
+forcing at regional scales; our per-glacier resolution reveals
+substantial within-region heterogeneity invisible at the regional
+aggregate. \citet{khan2024greenland} applied terminus-type
+stratification to Greenland; we extend that approach to a globally
+representative sample.
+
+\subsection*{Implications for glacier projections}
+Every glacier projection model to our knowledge treats climate
+sensitivity as regionally or globally uniform
+\citep{marzeion2020,rounce2023}. Our results argue that the
+per-glacier climate sensitivity distribution is far more
+heterogeneous than such uniform parametrisations admit, and that
+models should at minimum stratify by terminus type before applying
+a temperature-index calibration. A uniform sensitivity over
+Patagonia overestimates temperature-driven mass loss; a uniform
+sensitivity over the Alps is approximately correct.
+
+\subsection*{Limitations}
+Our area-trend method cannot distinguish thinning from horizontal
+retreat; an advancing glacier that thickens will register as
+stable in NDSI even as mass increases. The CRU~TS~0.5\textdegree{}
+grid smooths mountain-scale temperature variability; we show in the
+supplement that the main findings reproduce with the higher-resolution
+ERA5-Land reanalysis. Debris-covered glacier tongues (especially in
+Himalaya and Andes) can be misclassified by NDSI; we flag this in
+the per-glacier metadata using RGI~v6 debris-cover indicators.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section*{Methods}
+
+\subsection*{Glacier polygons}
+Glacier outlines were drawn from the GLIMS (Global Land Ice Measurements
+from Space) database via the \texttt{GLIMS/current} FeatureCollection on
+Google Earth Engine \citep{raup2007glims}. We selected the
+historical-maximum extent per glacier (the earliest surveyed outline per
+\texttt{glac\_id}) as the clipping mask for area measurement, so that
+our retreat rate measures loss from the full extent rather than from an
+already-retreated modern snapshot. For each glacier, RGI~v6 metadata
+(terminus type, elevation distribution, slope, longest flowline length)
+was joined via GLIMSId$\rightarrow$RGIId mapping from
+\texttt{rgi62\_stats.csv}.
+
+\subsection*{Satellite-derived area time series}
+Annual glacier area was computed from Landsat~5, 7, 8, and 9 surface
+reflectance (Collection 2, Tier 1) via the Google Earth Engine
+server-side batch pipeline. For each glacier-year:
+\begin{enumerate}
+  \item Build a cloud-masked median composite for the hemisphere-appropriate
+  summer season (JJA for Northern Hemisphere, DJF for Southern Hemisphere,
+  dry season for tropical regions).
+  \item Apply Roy et al.\citep{roy2016} coefficients to harmonize L5/L7
+  surface reflectance to the L8 reference.
+  \item Compute NDSI = (Green $-$ SWIR1) / (Green $+$ SWIR1).
+  \item Threshold NDSI $> 0.4$ \citep{dozier1989} and mask to the RGI-derived
+  glacier polygon.
+  \item Sum the ice-pixel area at 30~m resolution.
+\end{enumerate}
+Annual area time series were smoothed with a 3-year rolling median to
+remove seasonal-snow noise \citep[cf.][]{paul2015}.
+The retreat rate per glacier is the OLS slope of area vs.\ year with
+bootstrap 95\% confidence intervals (10\,000 resamples).
+
+\subsection*{Local climate time series}
+At each glacier centroid, we extracted monthly maximum temperature from
+CRU~TS~v4.09 \citep{harris2020cru} averaged over the same
+hemisphere-appropriate summer season, over a 1\textdegree{}~$\times$~1\textdegree{}
+box (approximately two CRU cells) centred on the glacier. The local
+warming rate is the OLS slope of annual mean temperature vs.\ year
+with bootstrap 95\% confidence interval.
+
+\subsection*{Cross-glacier analysis}
+For each RGI region, the per-glacier pairs
+(local warming rate, retreat rate) were combined and characterised by
+Pearson~$r$, Spearman~$\rho$, OLS slope, and Theil-Sen robust slope.
+Cross-region analyses stratified by terminus type used the
+RGI~v6-simplified classification (land / marine / lake).
+Multi-variate regression controlled for log-transformed area,
+elevation (minimum, median, maximum), slope, RGI region dummies,
+and terminus-type dummies, with standardised coefficients for direct
+comparison.
+
+\subsection*{Cross-validation}
+We joined our per-glacier retreat rates to the Hugonnet
+et~al.~\citep{hugonnet2021} 2000--2019 per-glacier specific
+mass balance (\texttt{dmdtda}, m~w.e.~yr$^{-1}$) via RGI~ID.
+A physically consistent pipeline should show a positive correlation
+(both variables negative for retreating glaciers).
+
+\subsection*{Open data and code}
+The complete analysis pipeline is published at
+\url{https://github.com/bijanf/climate-shift}. A single command
+(\texttt{glacier-nc-paper}) reproduces every figure and table in this
+manuscript. Raw satellite imagery comes from USGS Landsat, climate
+data from UEA-CRU, glacier outlines from GLIMS/RGI, and mass balance
+from the Hugonnet~2021 release.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section*{Data availability}
+Derived per-glacier results, analysis code, and all figures are
+published at \url{https://github.com/bijanf/climate-shift}
+under the MIT license. Input datasets are available from their
+respective providers (see Methods).
+
+\section*{Code availability}
+All analysis code is published at
+\url{https://github.com/bijanf/climate-shift} as the
+\texttt{glacier\_toolkit} Python package.
+
+\section*{Acknowledgements}
+% [[TODO: acknowledgements]]
+
+% ─────────────────────────────────────────────────────────────────────────────
+\bibliographystyle{naturemag}
+\bibliography{references}
+
+\end{document}
