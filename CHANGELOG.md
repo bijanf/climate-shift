@@ -7,6 +7,69 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Nature Communications paper foundation (2026-04-20)
+
+The project pivoted from *The Cryosphere* to a *Nature Communications*
+submission after a literature review showed that our terminus-type and
+regional-heterogeneity findings constitute a genuinely novel contribution
+at sufficient scale (n > 5,000). Full roadmap in [PAPER.md](PAPER.md).
+
+**New modules:**
+- `glacier_toolkit/acquire/rgi_stats.py` — RGI v6.2 master loader
+  (`rgi62_stats.csv`, 216k glaciers) with GLIMSId↔RGIId join,
+  simplified terminus-type classification, and elevation/slope covariates.
+- `glacier_toolkit/acquire/era5.py` — ERA5-Land extraction via
+  `ECMWF/ERA5_LAND/MONTHLY_AGGR` GEE asset for the paper's 0.25°
+  supplementary analysis countering the "CRU TS too coarse" objection.
+- `glacier_toolkit/acquire/hugonnet.py` — Hugonnet 2021 per-glacier mass
+  balance loader. Auto-extracts .tar files and finds `*pergla*.csv`.
+- `glacier_toolkit/validate/hugonnet_validation.py` — RGI-based join
+  between our retreat rates and Hugonnet `dmdtda`. Centroid fallback.
+  Bootstrap CI on the cross-correlation.
+- `glacier_toolkit/analyze/multivariate.py` — partial correlation,
+  multi-variate OLS with standardized betas, stratified coupling
+  tables, one-hot region/terminus encoder.
+- `glacier_toolkit/analyze/precipitation_link.py` — CRU TS precipitation
+  extraction parallel to `climate_link.py` for the paper's second
+  climate predictor.
+- `glacier_toolkit/pipelines/run_nc_paper.py` — end-to-end NC paper
+  pipeline (`glacier-nc-paper`). Auto-enriches, cross-validates,
+  produces all figures.
+
+**Enhancements:**
+- `glacier_toolkit/pipelines/run_global.py` — auto-enriches each
+  per-region result CSV with RGI metadata (real terminus types,
+  elevation, slope, aspect, RGI area).
+- `glacier_toolkit/visualize/scale_figures.py` — added
+  `figure_hugonnet_validation` (F9).
+
+**Paper (new):**
+- `paper/manuscript.tex` — working Nature Communications draft with
+  [[TODO]] placeholders for statistics.
+- `paper/references.bib` — 18 key citations: Hugonnet 2021 (Nature),
+  Bolibar 2022 (NC), Rounce 2023 (Science), Jakob 2023 (GRL),
+  Khan 2024 (STOTEN, terminus types), CRU TS, RGI, NDSI methodology.
+
+**Phase 2 scale-up (running in background):**
+- `scripts/run_phase2_scaleup.sh` — chained sequential runs of 4
+  regions at top-1000: Scandinavia, Alps, Low Latitudes, Southern Andes.
+- Iceland (region 6) already completed at top-1000: n=232,
+  Spearman ρ = −0.21, p = 0.001.
+- Scandinavia (region 8) completed: n=744, Spearman ρ = +0.180,
+  p = 8×10⁻⁷ (reinforces the regional positive-coupling pattern in
+  cold maritime regions).
+- Alps, Low Latitudes, Southern Andes pending.
+- Expected combined sample: n ≈ 3,860 glaciers.
+
+**Tests:**
+- `tests/test_hugonnet_validation.py` — 11 tests for RGI normalization
+  and matching.
+- `tests/test_multivariate.py` — 8 tests for partial correlation,
+  OLS recovery, standardization, stratified coupling.
+- `tests/test_rgi_stats.py` — 12 tests for RGI loader, terminus
+  simplification, and the enrichment placeholder-overwrite logic.
+- Total: 156 tests passing.
+
 ## [0.1.0] — 2026-04-10
 
 ### Added
