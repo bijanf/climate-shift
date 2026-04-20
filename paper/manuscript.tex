@@ -292,7 +292,14 @@ our retreat rate measures loss from the full extent rather than from an
 already-retreated modern snapshot. For each glacier, RGI~v6 metadata
 (terminus type, elevation distribution, slope, longest flowline length)
 was joined via GLIMSId$\rightarrow$RGIId mapping from
-\texttt{rgi62\_stats.csv}.
+\texttt{rgi62\_stats.csv}. Terminus-type classification follows RGI~v6's
+official labels: land-terminating (including regenerated glaciers),
+marine-terminating (including shelf-terminating and tidewater), and
+lake-terminating (including dry-calving). We note that some glaciers
+with proglacial lakes (e.g.\ Breiðamerkurjökull into Jökulsárlón) are
+formally classified as land-terminating in RGI~v6 because the lake
+sits beyond the glacier front; this conservative classification is
+preserved throughout our analysis.
 
 \subsection*{Satellite-derived area time series}
 Annual glacier area was computed from Landsat~5, 7, 8, and 9 surface

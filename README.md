@@ -1,6 +1,6 @@
 # climate-shift
 
-> Global climate change visualization toolkit — European temperature shifts and worldwide glacier retreat from satellite imagery.
+> Global climate change visualization toolkit — European temperature shifts and worldwide glacier retreat from satellite imagery. Working toward a [Nature Communications](PAPER.md) submission on per-glacier climate coupling.
 
 [![CI](https://github.com/bijanf/climate-shift/actions/workflows/ci.yml/badge.svg)](https://github.com/bijanf/climate-shift/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/bijanf/climate-shift/actions/workflows/codeql.yml/badge.svg)](https://github.com/bijanf/climate-shift/actions/workflows/codeql.yml)
@@ -8,6 +8,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Code style: ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
+[![Tests](https://img.shields.io/badge/tests-156%20passing-brightgreen)](tests/)
 
 <p align="center">
   <img src="docs/images/paper_fig2_terminus_dichotomy.png" alt="Climate-glacier coupling depends on terminus type" width="900"/>
