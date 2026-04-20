@@ -205,9 +205,28 @@ def main():
             )
             print(f"    Slope:      {cross_all['regression_slope']:+.3f} km²/yr per °C/decade")
 
-        # ── Step 7: Save region results ──
+        # ── Step 7: Enrich with RGI metadata (real terminus types etc.) ──
         region_df = pd.DataFrame(per_glacier_results)
         region_df["region_id"] = region_id
+
+        try:
+            from glacier_toolkit.acquire.rgi_stats import enrich_with_rgi
+
+            region_df = enrich_with_rgi(region_df)
+            n_matched = region_df["rgi_id"].notna().sum()
+            n_total = len(region_df)
+            print(
+                f"  RGI enrichment: {n_matched}/{n_total} glaciers matched to RGI v6 "
+                f"({100 * n_matched / n_total:.0f}%)"
+            )
+            if "terminus_type" in region_df.columns:
+                counts = region_df["terminus_type"].value_counts().to_dict()
+                print(f"    Terminus types (RGI-derived): {counts}")
+        except FileNotFoundError:
+            print("  RGI stats file not found — terminus_type stays as placeholder")
+        except Exception as exc:
+            print(f"  RGI enrichment failed: {exc}")
+
         out_csv = PAPER_OUT_DIR / f"global_results_region_{region_id:02d}.csv"
         region_df.to_csv(out_csv, index=False)
         print(f"\n  Saved: {out_csv}")
