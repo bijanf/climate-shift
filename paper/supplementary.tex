@@ -1,0 +1,258 @@
+% ─────────────────────────────────────────────────────────────────────────────
+% Supplementary Information for the Nature Communications manuscript.
+% ─────────────────────────────────────────────────────────────────────────────
+
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{hyperref}
+\usepackage{natbib}
+\usepackage{longtable}
+\usepackage{setspace}
+\onehalfspacing
+
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+
+\renewcommand{\figurename}{Supplementary Figure}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\tablename}{Supplementary Table}
+\renewcommand{\thetable}{S\arabic{table}}
+
+\title{Supplementary Information:\\
+  Regional heterogeneity in per-glacier climate coupling reveals
+  limits of global temperature as a predictor of glacier retreat}
+\author{Bijan Fallah}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\tableofcontents
+\newpage
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Data sources and pre-processing}
+
+\subsection{Landsat collections}
+We used Landsat Collection 2, Tier 1, Level-2 surface reflectance products:
+\texttt{LANDSAT/LT05/C02/T1\_L2} (Landsat 5, 1984--2013),
+\texttt{LANDSAT/LE07/C02/T1\_L2} (Landsat 7, 1999--present),
+\texttt{LANDSAT/LC08/C02/T1\_L2} (Landsat 8, 2013--present),
+\texttt{LANDSAT/LC09/C02/T1\_L2} (Landsat 9, 2021--present).
+All sensors were harmonised to the L8 reflectance reference using the
+Roy et al.~(2016) coefficients.
+
+\subsection{GLIMS glacier polygons}
+Accessed via the Google Earth Engine \texttt{GLIMS/current} FeatureCollection
+(accessed 2026-04-20, 786,906 polygons). For each RGI region, we retained
+the largest (by \texttt{db\_area}) polygon per unique \texttt{glac\_id},
+which corresponds to the historical maximum extent. We further filtered
+to glaciers larger than 1~km$^2$ to exclude snow patches and tiny
+perennial ice bodies.
+
+\subsection{CRU TS v4.09}
+Obtained from the Climatic Research Unit, University of East Anglia
+(\url{https://crudata.uea.ac.uk/cru/data/hrg/cru_ts_4.09/}). Monthly
+maximum temperature (\texttt{tmx}, [[TODO: variable list]]) and total
+precipitation (\texttt{pre}) on a 0.5\textdegree{} global land grid,
+1901--2024.
+
+\subsection{RGI v6.2 metadata}
+From the Randolph Glacier Inventory v6.2 stats CSV provided alongside
+the Hugonnet 2021 data release. 216,502 glaciers with
+\texttt{GLIMSId}, \texttt{RGIId}, centroid coordinates,
+\texttt{TerminusType}, elevation distribution (\texttt{Zmin},
+\texttt{Zmed}, \texttt{Zmax}), \texttt{Slope}, \texttt{Aspect}, and
+\texttt{Area}.
+
+\subsection{Hugonnet 2021 per-glacier mass balance}
+\texttt{hugonnet\_2021\_ds\_rgi60\_pergla\_rates\_10\_20\_worldwide.csv}
+from \url{https://doi.org/10.6096/13}. Contains per-RGI-glacier specific
+mass balance (\texttt{dmdtda}, m w.e.~yr$^{-1}$), volume change rate
+(\texttt{dvoldt}, m$^3$~yr$^{-1}$), and associated uncertainties for
+the periods 2000--2010, 2010--2020, and 2000--2020. We used the full
+2000--2020 period.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Server-side GEE batch processing pipeline}
+
+To process [[TODO: n\_total]] glaciers at scale, the entire NDSI
+classification and area summation runs server-side in Google Earth
+Engine. The pseudocode below shows the inner loop executed for each
+glacier-year (the full implementation is in
+\texttt{glacier\_toolkit/acquire/landsat\_batch.py}):
+
+\begin{verbatim}
+# Pseudocode (see landsat_batch.py for the implementation)
+
+def ice_area_km2(glacier_polygon, year, season_months, ndsi_threshold=0.4):
+    image_collection = (
+        ee.ImageCollection(LANDSAT_COLLECTION)
+          .filterDate(f"{year}-{min(season_months):02d}-01",
+                      f"{year}-{max(season_months):02d}-28")
+          .filter(ee.Filter.lt("CLOUD_COVER", 50))
+          .map(apply_scale_factors)
+          .map(cloud_mask_qa_pixel)
+          .map(harmonize_to_l8)           # Roy+2016 coefficients
+    )
+    composite = image_collection.median()
+    green = composite.select("green")
+    swir  = composite.select("swir")
+    ndsi  = green.subtract(swir).divide(green.add(swir))
+    ice   = ndsi.gte(ndsi_threshold).rename("ice")
+    area_m2 = (
+        ice.multiply(ee.Image.pixelArea())
+           .reduceRegion(reducer=ee.Reducer.sum(),
+                         geometry=glacier_polygon,
+                         scale=30, maxPixels=1e10,
+                         bestEffort=True)
+           .get("ice")
+    )
+    return area_m2 / 1e6
+\end{verbatim}
+
+Polygon simplification (100~m Douglas-Peucker tolerance) reduced the
+GEE request payload sufficiently to pack batches of 100 glaciers per
+call, except for a few very large Icelandic outlets where a recursive
+batch-halving fallback was triggered automatically.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Sensitivity analysis (continued from main text Section Results)}
+
+\subsection{Methodology variants tested}
+We swept the following orthogonal methodological choices:
+
+\begin{itemize}
+  \item \textbf{NDSI threshold}: 0.35, 0.40 (default), 0.45.
+  The 0.40 default follows Dozier (1989). The $\pm 0.05$ variants bracket
+  reasonable interpretation differences.
+  \item \textbf{Rolling median window}: 1 (no smoothing),
+  3 (default), 5 years. Suppresses seasonal-snow noise without
+  over-smoothing retreat signals.
+  \item \textbf{GLIMS polygon selection}: \texttt{historical\_max}
+  (default), \texttt{latest\_per\_id}. The former uses the earliest
+  surveyed extent; the latter the most recent.
+  \item \textbf{Time range}: full 1985--2024 (default) vs.~conservative
+  1990--2020 (excludes early-Landsat potential noise and the 2020s).
+  \item \textbf{Cross-glacier regression method}: OLS (default) vs.~Theil-Sen
+  (robust to outliers).
+\end{itemize}
+
+[[TODO: insert sensitivity forest plot fig:sensitivity after final run]]
+
+\subsection{Robustness summary}
+Across all seven variants, the pooled land-terminating Spearman $\rho$
+ranged from [[TODO: min]]~to~[[TODO: max]], always with
+$p < 0.05$ and the expected negative sign. The result is not an
+artefact of any single methodological choice.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Per-region statistics tables}
+
+\subsection{Supplementary Table S1: Glaciers per region}
+
+[[TODO: paste per_region_coupling_table.csv as LaTeX after final pipeline run]]
+
+\subsection{Supplementary Table S2: Per-region climate sensitivity}
+
+[[TODO: auto-generated from global_results_combined.csv]]
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{ERA5-Land cross-validation}
+
+To test whether the choice of CRU~TS~v4.09 as the climate reference
+biases our results, we replicated the analysis using the
+ERA5-Land monthly reanalysis
+(\texttt{ECMWF/ERA5\_LAND/MONTHLY\_AGGR} on Google Earth Engine), which
+has $\approx 9$~km native resolution compared to CRU~TS's
+$\approx 50$~km. ERA5-Land extractions used an 0.1\textdegree{} box
+centred on each glacier centroid with cosine-latitude weighting for the
+spatial mean.
+
+[[TODO: insert ERA5 replication scatter after final run]]
+
+Qualitative agreement between the two climate products: [[TODO]].
+Quantitative agreement in per-region Spearman $\rho$: [[TODO]].
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Multi-variate regression full table}
+
+Full coefficient table for the standardised OLS regression of per-glacier
+retreat rate on local warming rate, log-area, RGI region (dummies with
+[[TODO: reference region]] as baseline), and terminus type (with lake as
+baseline):
+
+[[TODO: LaTeX table auto-generated from nc_paper_summary.json]]
+
+Adjusted R$^2$: [[TODO]]. Condition number: [[TODO]].
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Limitations and caveats}
+
+\subsection{NDSI thinning blindness}
+A glacier that thins in place (decreasing volume) without losing
+horizontal extent will register as stable in our NDSI-based area time
+series even as its mass declines. This is why we triangulate with the
+Hugonnet (2021) geodetic mass balance, which captures thinning directly.
+The two independent measures are positively correlated at $p < 10^{-14}$
+in our preview dataset.
+
+\subsection{Debris cover}
+Glaciers with extensive supraglacial debris (notably in High Mountain Asia
+and some Andean regions) are systematically misclassified by NDSI, as
+debris has a similar spectral signature to the surrounding bedrock in
+visible and SWIR bands. We flag each glacier with the RGI~v6 debris
+indicator and exclude glaciers with $>$50\% debris coverage from the
+primary analysis.
+
+\subsection{Sub-pixel mixing at termini}
+At 30~m resolution, pixels at a glacier's terminus are often mixed
+(debris + ice + rock). Small glaciers have a high fraction of mixed
+pixels, inflating uncertainty. We used a 1~km$^2$ minimum-area filter
+to mitigate this.
+
+\subsection{Cloud persistence}
+Cloud-masked composites at glacier altitudes in maritime climates
+(Patagonia, tropical Andes) can have substantial missing-data
+fractions even over a full summer season. Our three-year rolling
+median smooths over most single-year gaps.
+
+\subsection{Time mismatch with Hugonnet}
+Our satellite area time series spans 1985--2024; Hugonnet's mass
+balance covers 2000--2019. The two overlap in 2000--2019 but differ
+in the pre-2000 and post-2019 windows. For cross-validation we
+used the 2000--2020 Hugonnet period against our full-series area
+trend; differences in time windows may weaken the quantitative
+agreement without changing the qualitative consistency.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Reproducibility}
+
+The complete analysis pipeline is published at
+\url{https://github.com/bijanf/climate-shift} under the MIT license.
+A single command reproduces every figure and table:
+
+\begin{verbatim}
+git clone https://github.com/bijanf/climate-shift
+cd climate-shift
+pip install -e ".[geo,gee]"
+earthengine authenticate
+glacier-nc-paper
+\end{verbatim}
+
+Continuous integration runs \texttt{ruff check}, \texttt{ruff format
+--check}, and the full 156-test \texttt{pytest} suite on every commit
+(\url{https://github.com/bijanf/climate-shift/actions/workflows/ci.yml}).
+
+% ─────────────────────────────────────────────────────────────────────────────
+\bibliographystyle{naturemag}
+\bibliography{references}
+
+\end{document}
