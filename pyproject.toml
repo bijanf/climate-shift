@@ -96,6 +96,8 @@ glacier-sensitivity = "glacier_toolkit.pipelines.run_sensitivity:main"
 glacier-global = "glacier_toolkit.pipelines.run_global:main"
 glacier-nc-paper = "glacier_toolkit.pipelines.run_nc_paper:main"
 glacier-interval-analysis = "glacier_toolkit.pipelines.run_interval_analysis:main"
+glacier-multipathway-analysis = "glacier_toolkit.pipelines.run_multipathway_analysis:main"
+glacier-sign-flip-validation = "glacier_toolkit.pipelines.run_sign_flip_validation:main"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Hatchling — package discovery
