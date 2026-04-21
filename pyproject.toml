@@ -98,6 +98,7 @@ glacier-nc-paper = "glacier_toolkit.pipelines.run_nc_paper:main"
 glacier-interval-analysis = "glacier_toolkit.pipelines.run_interval_analysis:main"
 glacier-multipathway-analysis = "glacier_toolkit.pipelines.run_multipathway_analysis:main"
 glacier-sign-flip-validation = "glacier_toolkit.pipelines.run_sign_flip_validation:main"
+glacier-era5-seb-analysis = "glacier_toolkit.pipelines.run_era5_seb_analysis:main"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Hatchling — package discovery

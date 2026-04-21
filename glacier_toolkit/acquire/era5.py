@@ -266,6 +266,182 @@ def extract_era5_batch(
     return pd.DataFrame(rows)
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# Surface Energy Balance proxies: T + dewpoint + SW radiation in one GEE call
+# ──────────────────────────────────────────────────────────────────────────────
+
+SEB_VARIABLES = [
+    "temperature_2m",  # K
+    "dewpoint_temperature_2m",  # K (for humidity)
+    "surface_solar_radiation_downwards_sum",  # J/m² (monthly sum)
+]
+
+
+def extract_era5_seb_multi(
+    lat,
+    lon,
+    year_start=1985,
+    year_end=2024,
+    season_months=None,
+    variables=None,
+    buffer_deg=0.1,
+):
+    """Extract multiple ERA5-Land variables in a single GEE call per cell.
+
+    For surface-energy-balance (SEB) analysis the useful triad is:
+      - 2m temperature (sensible heat, melt energy)
+      - 2m dewpoint temperature (used with T to form humidity / LW balance)
+      - downward SW radiation (primary tropical-glacier energy input)
+
+    Returns a DataFrame with columns: year + one column per variable.
+    Dewpoint and temperature are in °C; radiation is in J/m² / month
+    (average of the season months within each year).
+    """
+    if variables is None:
+        variables = SEB_VARIABLES
+
+    ee = _get_ee()
+    aoi = ee.Geometry.Rectangle(
+        [lon - buffer_deg, lat - buffer_deg, lon + buffer_deg, lat + buffer_deg]
+    )
+
+    collection = (
+        ee.ImageCollection(ERA5_LAND_MONTHLY)
+        .filterDate(f"{year_start}-01-01", f"{year_end}-12-31")
+        .select(variables)
+    )
+    if season_months:
+        collection = collection.filter(
+            ee.Filter.calendarRange(min(season_months), max(season_months), "month")
+        )
+
+    var_list = ee.List(variables)
+
+    def reduce_monthly(img):
+        means = img.reduceRegion(
+            reducer=ee.Reducer.mean(),
+            geometry=aoi,
+            scale=11132,
+            bestEffort=True,
+        )
+        props = ee.Dictionary(means).set("date", img.date().format("YYYY-MM-dd"))
+        return ee.Feature(None, props)
+
+    fc = collection.map(reduce_monthly)
+    raw = fc.getInfo()
+
+    rows = []
+    for feat in raw.get("features", []):
+        props = feat["properties"]
+        date_str = props.get("date")
+        if not date_str:
+            continue
+        row = {"date": pd.Timestamp(date_str)}
+        for v in variables:
+            val = props.get(v)
+            if val is not None:
+                # temperature & dewpoint: convert K → °C
+                if v in ("temperature_2m", "dewpoint_temperature_2m"):
+                    row[v] = float(val) - 273.15
+                else:
+                    row[v] = float(val)
+            else:
+                row[v] = np.nan
+        rows.append(row)
+
+    if not rows:
+        return pd.DataFrame(columns=["year", *variables])
+
+    df = pd.DataFrame(rows)
+    df["year"] = df["date"].dt.year
+    if season_months:
+        df = df[df["date"].dt.month.isin(season_months)]
+
+    annual = df.groupby("year")[variables].mean().reset_index()
+    return annual
+
+
+def extract_era5_seb_by_unique_cell(
+    glacier_df,
+    year_start=1985,
+    year_end=2024,
+    season_months=None,
+    variables=None,
+    cell_resolution_deg=0.1,
+):
+    """Multi-variable unique-cell optimization for SEB analysis.
+
+    Groups glaciers by 0.1° cell, extracts T, Td, SW once per cell, fits
+    a linear trend to each variable, and returns per-glacier predictor
+    trends joined back via cell membership.
+
+    Output columns per glacier:
+      era5_T_trend_c_per_decade
+      era5_Td_trend_c_per_decade
+      era5_SW_trend_wm2_per_decade
+      era5_humidity_deficit_c_per_decade  (= T - Td trend, drier = larger)
+    """
+    from scipy import stats
+
+    if variables is None:
+        variables = SEB_VARIABLES
+
+    df = glacier_df.copy()
+    df["_cell_lat"] = (df["lat"] / cell_resolution_deg).round().astype(int) * cell_resolution_deg
+    df["_cell_lon"] = (df["lon"] / cell_resolution_deg).round().astype(int) * cell_resolution_deg
+
+    unique_cells = df[["_cell_lat", "_cell_lon"]].drop_duplicates().reset_index(drop=True)
+    print(f"  ERA5 SEB: {len(df)} glaciers → {len(unique_cells)} unique cells")
+
+    cell_results = []
+    for i, cell in unique_cells.iterrows():
+        try:
+            ts = extract_era5_seb_multi(
+                lat=cell["_cell_lat"],
+                lon=cell["_cell_lon"],
+                year_start=year_start,
+                year_end=year_end,
+                season_months=season_months,
+                variables=variables,
+            )
+            if ts.empty:
+                continue
+            # Fit per-variable linear trends
+            years = ts["year"].values.astype(float)
+            out = {"_cell_lat": cell["_cell_lat"], "_cell_lon": cell["_cell_lon"]}
+            for v in variables:
+                vals = ts[v].dropna().values
+                if len(vals) < 5:
+                    out[f"era5_{v}_trend_per_decade"] = np.nan
+                    continue
+                fit = stats.linregress(years[: len(vals)], vals)
+                out[f"era5_{v}_trend_per_decade"] = float(fit.slope * 10)
+            # Humidity deficit (T - Td) trend
+            if "temperature_2m" in ts.columns and "dewpoint_temperature_2m" in ts.columns:
+                deficit = ts["temperature_2m"] - ts["dewpoint_temperature_2m"]
+                if deficit.notna().sum() >= 5:
+                    fit = stats.linregress(ts["year"].values[: len(deficit)], deficit.values)
+                    out["era5_humidity_deficit_trend_c_per_decade"] = float(fit.slope * 10)
+            cell_results.append(out)
+
+            if (i + 1) % 50 == 0:
+                print(f"    processed {i + 1}/{len(unique_cells)} cells")
+        except Exception as exc:
+            print(f"    cell ({cell['_cell_lat']}, {cell['_cell_lon']}) failed: {exc}")
+
+    if not cell_results:
+        return pd.DataFrame()
+
+    cell_df = pd.DataFrame(cell_results)
+    merged = pd.merge(
+        df[["glac_id", "_cell_lat", "_cell_lon"]],
+        cell_df,
+        on=["_cell_lat", "_cell_lon"],
+        how="left",
+    )
+    return merged.drop(columns=["_cell_lat", "_cell_lon"])
+
+
 def extract_era5_by_unique_cell(
     glacier_df,
     year_start=1985,
