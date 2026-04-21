@@ -182,6 +182,95 @@ Qualitative agreement between the two climate products: [[TODO]].
 Quantitative agreement in per-region Spearman $\rho$: [[TODO]].
 
 % ─────────────────────────────────────────────────────────────────────────────
+\section{Indirect-pathway decomposition}
+
+A univariate cross-glacier Spearman $\rho$ of retreat-rate against
+warming-rate conflates the direct thermodynamic effect of local air
+temperature with indirect pathways that co-vary with it: precipitation
+change, cloud/radiation trends, humidity/sublimation, and
+orographic/topographic confounders. To separate these we implement
+three complementary estimators
+(\texttt{glacier\_toolkit/analyze/indirect\_pathways.py}):
+
+\begin{enumerate}
+  \item \textbf{Bivariate standardised OLS}: $y = \alpha + \beta_T\,\Delta T
+  + \beta_P\,\Delta P$ with all variables z-scored so $\beta_T$ and
+  $\beta_P$ are directly comparable in magnitude.
+  \item \textbf{Partial Spearman $\rho$ with controls}: both $\Delta T$
+  and retreat-rate are ranked and OLS-residualised on \{$\Delta P$,
+  elevation, slope, $\log$ area\}; the residuals' Pearson correlation
+  is the partial rank-coupling surviving the controls.
+  \item \textbf{Baron--Kenny mediation}: decomposes the total $\Delta T$
+  effect on retreat into a direct path and an indirect path mediated
+  via $\Delta P$. A Sobel $z$-statistic tests the indirect path.
+\end{enumerate}
+
+Per-region results on $n = 9{,}820$ glaciers are in Supplementary
+Table~S3 (\texttt{per\_region\_multipathway\_table.csv}). Headline
+findings:
+
+\begin{itemize}
+  \item \textbf{Iceland}: univariate $\rho = -0.23$; approximately
+  $76\%$ of the $\Delta T$ effect is mediated via $\Delta P$
+  (Sobel $p < 0.001$). Iceland's coupling is a precipitation story as
+  much as a temperature story.
+  \item \textbf{Central Europe, Scandinavia, New Zealand}: univariate
+  $\rho$ collapses to $|\rho| < 0.05$ after controlling for $\Delta P$
+  and topography. Cross-glacier coupling is largely confounded, not
+  causal at per-glacier resolution.
+  \item \textbf{Low Latitudes and Southern Andes}: the positive
+  univariate $\rho$ persists (partial $\rho = +0.24$ and $+0.46$
+  respectively). Only $\sim 26\%$ and $\sim 0\%$ of the $\Delta T$
+  effect is mediated via $\Delta P$; other pathways (radiation,
+  humidity) must dominate --- see the ERA5 SEB supplement below.
+  \item \textbf{Southern Andes shows strong suppression}: partial
+  $\rho$ jumps from $+0.25$ to $+0.46$ once elevation and slope are
+  controlled, indicating topographic covariates mask a real positive
+  $\Delta T \to$ retreat rank-order.
+\end{itemize}
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{Hugonnet 2021 sign-flip validation}
+
+To distinguish physical coupling from NDSI-specific sensor artefacts
+we match our per-glacier retreat rate to the independent Hugonnet~2021
+per-glacier specific mass balance \texttt{dmdtda} (m w.e.~yr$^{-1}$,
+DEM differencing, 2000--2020) via RGI-ID join
+(\texttt{glacier\_toolkit/pipelines/run\_sign\_flip\_validation.py}).
+
+In six of seven regions the sign of $\rho(\Delta T, \cdot)$ agrees
+between our NDSI area trend and Hugonnet mass balance
+(Supplementary Table~S4). The one disagreement is Southern Andes:
+our NDSI shows $\rho = +0.28$ while Hugonnet shows $\rho = -0.21$.
+This is the classical ``thinning without retreat'' pattern of
+calving tidewater icefields: dynamic ice flow replenishes the
+terminus so the areal footprint stays stable while mass is lost
+(Willis et al.~2012, among others).
+
+Crucially, the \emph{positive} tropical coupling ($\rho > 0$ in Low
+Latitudes, Scandinavia) is confirmed by Hugonnet mass balance --- it
+is not an NDSI artefact. This supports the paper's claim that the
+regional sign flip reflects physical differences in which SEB term
+dominates, rather than instrument limitations.
+
+% ─────────────────────────────────────────────────────────────────────────────
+\section{ERA5-Land surface-energy-balance (SEB) supplement}
+
+For each glacier we extract 1985--2024 trends of three ERA5-Land
+variables
+(\texttt{glacier\_toolkit/acquire/era5.py::extract\_era5\_seb\_by\_unique\_cell}):
+2-m temperature, 2-m dewpoint temperature, and downward surface
+short-wave radiation. We also derive the humidity-deficit trend
+$\Delta(T - T_d)$ as a sublimation proxy. Adding these as additional
+covariates in the partial-Spearman regression tests whether the
+tropical $+\rho$ paradox is explained by (a)~SW radiation changes,
+(b)~humidity changes, or (c)~something else.
+
+[[TODO: insert Supplementary Table~S5 with per-region partial $\rho$
+after SEB controls once the ERA5 pipeline finishes for Low Latitudes,
+Southern Andes, and the remaining target regions.]]
+
+% ─────────────────────────────────────────────────────────────────────────────
 \section{Multi-variate regression full table}
 
 Full coefficient table for the standardised OLS regression of per-glacier
@@ -189,7 +278,7 @@ retreat rate on local warming rate, log-area, RGI region (dummies with
 [[TODO: reference region]] as baseline), and terminus type (with lake as
 baseline):
 
-[[TODO: LaTeX table auto-generated from nc_paper_summary.json]]
+[[TODO: LaTeX table auto-generated from nc\_paper\_summary.json]]
 
 Adjusted R$^2$: [[TODO]]. Condition number: [[TODO]].
 
