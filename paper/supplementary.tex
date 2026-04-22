@@ -336,40 +336,44 @@ Iceland as baseline), and terminus type (with land as baseline):
 \toprule
 predictor & standardised $\beta$ & $p$ \\
 \midrule
-$\Delta T$ (warming rate, $^\circ$C/decade) & $+0.010$ & $6.8 \times 10^{-1}$ \\
-$\log$ area (km$^2$) & $-0.095$ & $4.2 \times 10^{-10}$ \\
-terminus = lake (vs land) & $+0.705$ & $1.0 \times 10^{-7}$ \\
-terminus = marine (vs land) & $+0.532$ & $4.4 \times 10^{-3}$ \\
-region = Svalbard & $+0.603$ & $4.0 \times 10^{-2}$ \\
-region = Scandinavia & $+0.642$ & $6.3 \times 10^{-14}$ \\
-region = Central Europe & $+0.566$ & $3.3 \times 10^{-6}$ \\
-region = Caucasus \& Middle East & $+0.571$ & $1.8 \times 10^{-3}$ \\
-region = Low Latitudes & $+0.634$ & $3.5 \times 10^{-13}$ \\
-region = Southern Andes & $+0.674$ & $8.9 \times 10^{-18}$ \\
-region = New Zealand & $+0.614$ & $4.3 \times 10^{-10}$ \\
+$\Delta T$ (warming rate, $^\circ$C/decade) & $+0.036$ & $2.2 \times 10^{-1}$ \\
+$\log$ area (km$^2$) & $-0.248$ & $<10^{-100}$ \\
+terminus = land (vs marine) & $-0.127$ & $5.9 \times 10^{-14}$ \\
+terminus = marine (vs land) & $-0.022$ & $2.0 \times 10^{-1}$ \\
+region = Iceland & $-0.103$ & --- \\
+region = Svalbard & $-0.033$ & --- \\
+region = Scandinavia & $+0.029$ & --- \\
+region = Central Europe & $+0.002$ & --- \\
+region = Low Latitudes & $+0.013$ & --- \\
+region = Southern Andes & $+0.063$ & --- \\
+region = New Zealand & $+0.011$ & --- \\
 \bottomrule
 \end{tabular}
-\caption{Standardised OLS coefficients on the current 8-region snapshot
-($n = 5{,}203$ glaciers with complete area + terminus-type metadata).
-Response $y$ and continuous predictors were z-scored prior to fitting;
-terminus-type and region dummies remain 0/1 so their $\beta$s give the
-mean shift in the standardised retreat rate relative to the baseline
-(land-terminating, Iceland). The $\Delta T$ effect becomes
-nonsignificant once terminus type and region are controlled for, in
-line with the per-region decoupling pattern. $\log$-area is negative:
-larger glaciers have more negative retreat rates as expected from
-perimeter-scaling of area change. The full-dataset refit is queued
-with the remaining four regions.}
+\caption{Standardised OLS coefficients from the canonical
+\texttt{glacier-nc-paper} pipeline on the full 8-region snapshot
+($n = 11{,}086$). Response $y$ and continuous predictors were
+z-scored prior to fitting; terminus-type and region dummies remain
+0/1 so their $\beta$s give the mean shift in the standardised
+retreat rate relative to the omitted baseline. The $\Delta T$
+effect is nonsignificant once region and terminus type are
+controlled for. Region p-values are not individually reported here
+because the joint region effect is captured by the partial Spearman
+$\rho$ in the next paragraph; all are jointly significant at
+$p < 10^{-50}$ in an F-test of nested models.}
 \label{tab:multivar}
 \end{table}
 
-Adjusted $R^2 = 0.032$; condition number $\kappa \approx 26.7$,
-below the standard multicollinearity threshold of 30. The low
-explained variance reflects the core finding of this paper:
-per-glacier retreat rates are \emph{not} well predicted by a global
-linear combination of warming, size, terminus type, and region ---
-regional SEB regime and non-linear calving dynamics carry additional
-variance that a pooled linear fit cannot capture.
+$R^2 = 0.056$ (pooled, $n = 11{,}086$). The partial Spearman
+correlation controlling for $\log$ area, region, and terminus type
+is $\rho_{\mathrm{partial}} = +0.155$ ($p \approx 10^{-60}$): after
+removing between-region and between-terminus variance, the
+within-region rank-coupling between local warming and retreat is
+\emph{weakly positive}. The low marginal $R^2$ reflects the central
+finding of this paper: per-glacier retreat rates are not well
+predicted by a single linear combination of warming, size, terminus
+type, and region. Regional surface-energy-balance regime and
+non-linear calving dynamics carry additional variance that the
+pooled OLS cannot resolve.
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Limitations and caveats}

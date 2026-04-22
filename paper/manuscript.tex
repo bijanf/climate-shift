@@ -225,19 +225,22 @@ mass balance (2000--2019). \label{fig:hugonnet}}
 \end{figure}
 
 \subsection*{Multi-variate controls}
-After controlling for log-transformed area, RGI region, and
-terminus type in a multi-variate OLS regression
-(Supplementary Table~\ref{tab:multivar}, $n = 5{,}203$ with complete
-metadata), the standardised coefficient on local warming rate is
-$\beta_{\Delta T} = +0.010$ ($p = 6.8 \times 10^{-1}$); it drops to
-non-significance once region and terminus type are in the model. The
-partial Spearman correlation controlling only for $\log$ area is
-$\rho_{\mathrm{partial}} = -0.009$ ($p = 5.3 \times 10^{-1}$).
-The regional heterogeneity and terminus-type dichotomy account for
-essentially all of the cross-glacier variance that the univariate
-pooled coupling captures --- the global warming--retreat signal at
-per-glacier resolution is \emph{not} a universal local linear
-response but the superposition of regionally distinct SEB regimes.
+A multi-variate standardised OLS regression of retreat rate on
+warming rate, $\log$ area, RGI-region dummies, and terminus-type
+dummies ($n = 11{,}086$; Supplementary
+Table~\ref{tab:multivar}) yields $\beta_{\Delta T} = +0.036$
+($p = 0.22$): once region and terminus type are controlled for, the
+direct warming coefficient is no longer significant, whereas $\log$
+area ($\beta = -0.25$, $p < 10^{-100}$) and terminus-type dummies
+remain strong predictors. The partial Spearman rank correlation
+$\rho(\Delta T, \text{retreat}\,|\,\log A, \text{region},
+\text{terminus})$ is $+0.155$ ($p \approx 10^{-60}$): after removing
+the between-region and between-terminus variance, the
+\emph{within-region} warming--retreat coupling actually flips sign
+to a weak positive association, reinforcing the paradox that local
+summer temperature is not the dominant driver of per-glacier
+retreat once regional SEB regime and calving dynamics are
+accounted for.
 
 \subsection*{Sensitivity analysis}
 The default-configuration land-terminating pooled
