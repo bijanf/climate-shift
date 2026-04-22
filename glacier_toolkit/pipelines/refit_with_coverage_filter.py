@@ -35,9 +35,7 @@ import pandas as pd
 from scipy import stats
 
 
-def refit_region(
-    areas_path, results_path, threshold_frac: float = 0.30, min_years: int = 10
-):
+def refit_region(areas_path, results_path, threshold_frac: float = 0.30, min_years: int = 10):
     ad = pd.read_csv(areas_path, low_memory=False)
     ad = ad.dropna(subset=["ice_area_km2", "db_area"])
     # Per-glacier coverage threshold
@@ -50,16 +48,14 @@ def refit_region(
         if len(sub) < min_years:
             continue
         sub = sub.sort_values("year")
-        fit = stats.linregress(
-            sub["year"].astype(float), sub["ice_area_km2"].astype(float)
-        )
+        fit = stats.linregress(sub["year"].astype(float), sub["ice_area_km2"].astype(float))
         rows.append(
             {
                 "glac_id": gid,
                 "retreat_rate_km2_per_year": float(fit.slope),
                 "retreat_p": float(fit.pvalue),
                 "retreat_r2": float(fit.rvalue**2),
-                "n_years_clean": int(len(sub)),
+                "n_years_clean": len(sub),
             }
         )
     clean = pd.DataFrame(rows)
@@ -70,9 +66,7 @@ def refit_region(
     # Merge cleaned slopes over original columns
     merged = rd.drop(
         columns=[
-            c
-            for c in ["retreat_rate_km2_per_year", "retreat_p", "retreat_r2"]
-            if c in rd.columns
+            c for c in ["retreat_rate_km2_per_year", "retreat_p", "retreat_r2"] if c in rd.columns
         ]
     )
     merged = merged.merge(clean, on="glac_id", how="inner")
@@ -104,9 +98,7 @@ def main():
     area_files = sorted(PAPER_OUT_DIR.glob("global_areas_region_*.csv"))
     if args.regions:
         want = set(args.regions)
-        area_files = [
-            f for f in area_files if int(f.stem.split("_")[-1]) in want
-        ]
+        area_files = [f for f in area_files if int(f.stem.split("_")[-1]) in want]
 
     cleaned_frames = []
     for af in area_files:
@@ -116,14 +108,10 @@ def main():
             continue
 
         raw = pd.read_csv(rp, low_memory=False)
-        merged = refit_region(
-            af, rp, threshold_frac=args.threshold, min_years=args.min_years
-        )
+        merged = refit_region(af, rp, threshold_frac=args.threshold, min_years=args.min_years)
 
         # Print summary
-        sub = merged.dropna(
-            subset=["warming_rate_c_per_decade", "retreat_rate_km2_per_year"]
-        )
+        sub = merged.dropna(subset=["warming_rate_c_per_decade", "retreat_rate_km2_per_year"])
         if len(sub) >= 20:
             rho_raw, _ = stats.spearmanr(
                 sub["warming_rate_c_per_decade"], sub["retreat_rate_km2_per_year_raw"]

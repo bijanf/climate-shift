@@ -159,9 +159,7 @@ def main():
             if len(ts_clean) < 10:
                 continue
 
-            fit = stats.linregress(
-                ts_clean["year"].astype(float), ts_clean["ice_area_km2"]
-            )
+            fit = stats.linregress(ts_clean["year"].astype(float), ts_clean["ice_area_km2"])
 
             per_glacier_results.append(
                 {

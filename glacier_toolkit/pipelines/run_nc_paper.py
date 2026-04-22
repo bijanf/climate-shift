@@ -158,9 +158,7 @@ def main():
         # Pick only one-hot dummies (prefix "region_"), not the raw numeric
         # region_id column that run_nc_paper adds earlier — including both
         # would be perfectly collinear and blow up the standard errors.
-        region_cols = [
-            c for c in prepped.columns if c.startswith("region_") and c != "region_id"
-        ]
+        region_cols = [c for c in prepped.columns if c.startswith("region_") and c != "region_id"]
         # Only include numeric dummies (terminus_land, terminus_marine). Exclude
         # the raw string columns terminus_type and terminus_type_rgi, which would
         # fail the .astype(float) cast inside multivariate_regression.
