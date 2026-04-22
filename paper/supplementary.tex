@@ -422,16 +422,19 @@ reduces the GEE call volume from one-per-glacier to one-per-cell. The
 pipeline supports cache-resume so that adding new regions only fetches
 the new cells.
 
-At the time of writing the SEB cache covers the 1{,}290
-Low-Latitude glaciers (the original paradox region). The extended
-multi-pathway regression with SEB controls
-(\texttt{per\_region\_multipathway\_with\_seb\_table.csv}) confirms
-that the partial $\rho(\Delta T\,|\,\Delta P, \text{topo},
-\Delta\text{SW}, \Delta T_d)$ remains positive for Low Latitudes,
-strengthening the claim that the paradox is \emph{not} a radiation
-or humidity confounder alone. Expansion to the remaining seven
-completed regions is running in the same pipeline slot and will be
-folded into this supplement in the next compilation pass.
+At the time of writing the SEB cache covers the 1{,}167 cleaned
+Low-Latitude glaciers (the headline tropical-decoupling region) and
+is being extended to the 4{,}222 cleaned Southern-Andes glaciers
+in the same pipeline slot. The extended multi-pathway regression
+with SEB controls (\texttt{per\_region\_multipathway\_with\_seb\_table.csv})
+on the existing Low-Latitude subset confirms that the partial
+$\rho(\Delta T\,|\,\Delta P, \text{topo}, \Delta\text{SW},
+\Delta T_d)$ remains positive (small but stable), strengthening the
+claim that the tropical decoupling is not explained by a single
+radiation- or humidity-trend confounder. Full per-region SEB
+results across the eight regions will be folded into this supplement
+once the Southern-Andes ERA5 extraction completes ($\sim 1{,}181$
+unique cells).
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Multi-variate regression full table}
