@@ -275,6 +275,28 @@ glacier-glof
 
 # Quick Instagram content — same as glacier-analyze
 glacier-social --name columbia
+
+# ── Nature Communications paper pipeline ────────────────────────
+# Server-side per-region NDSI extraction (annual, full population)
+glacier-global --region 11 --min-area-km2 1.0 \
+    --years 1985,1986,...,2024
+
+# End-to-end NC paper: pooled regression, Hugonnet validation,
+# multi-variate, all 5 main figures, summary JSON
+glacier-nc-paper
+
+# Indirect-pathway decomposition (bivariate β, partial ρ,
+# Baron-Kenny mediation via CRU TS precipitation)
+glacier-multipathway-analysis
+
+# Hugonnet 2021 sign-flip validation
+glacier-sign-flip-validation
+
+# ERA5-Land SEB (2-m T, dewpoint, downward shortwave) extension
+glacier-era5-seb-analysis
+
+# 5-year interval decomposition
+glacier-interval-analysis
 ```
 
 ### Python API
