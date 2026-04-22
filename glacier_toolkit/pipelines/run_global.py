@@ -143,13 +143,25 @@ def main():
             ts = group.sort_values("year")
             from scipy import stats
 
-            fit = stats.linregress(ts["year"].astype(float), ts["ice_area_km2"])
-
-            # Get glacier metadata from gdf
-            row = gdf[gdf["glac_id"] == glac_id]
-            if row.empty:
+            # Drop glacier-years where ice_area_km2 is suspiciously low compared
+            # to the RGI/GLIMS reference extent. Landsat 5 pre-1990 over maritime
+            # regions (Patagonia, NZ, tropical Andes) frequently returns full-year
+            # zero composites from persistent cloud cover; left unfiltered, these
+            # inject a positive bias into the fitted slope because the recovery
+            # years dominate the fit. Require ≥30% of db_area AND ≥10 valid years.
+            row_meta = gdf[gdf["glac_id"] == glac_id]
+            if row_meta.empty:
                 continue
-            row = row.iloc[0]
+            row = row_meta.iloc[0]
+            db_area = float(row["db_area"]) if "db_area" in row_meta.columns else 0.0
+            coverage_threshold = 0.30 * db_area
+            ts_clean = ts[ts["ice_area_km2"] >= coverage_threshold]
+            if len(ts_clean) < 10:
+                continue
+
+            fit = stats.linregress(
+                ts_clean["year"].astype(float), ts_clean["ice_area_km2"]
+            )
 
             per_glacier_results.append(
                 {
@@ -159,12 +171,14 @@ def main():
                     "lat": row["centroid_lat"],
                     "lon": row["centroid_lon"],
                     "db_area_km2": row["db_area"],
-                    "ice_area_1990": _value_at(ts, 1990),
-                    "ice_area_2024": _value_at(ts, 2024),
+                    "ice_area_1990": _value_at(ts_clean, 1990),
+                    "ice_area_2024": _value_at(ts_clean, 2024),
                     "retreat_rate_km2_per_year": fit.slope,
                     "retreat_p": fit.pvalue,
                     "retreat_r2": fit.rvalue**2,
-                    "n_years": len(ts),
+                    "n_years": len(ts_clean),
+                    "n_years_raw": len(ts),
+                    "coverage_filter_threshold_frac": 0.30,
                     "terminus_type": "land",  # placeholder; refine later
                 }
             )

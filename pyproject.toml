@@ -99,6 +99,7 @@ glacier-interval-analysis = "glacier_toolkit.pipelines.run_interval_analysis:mai
 glacier-multipathway-analysis = "glacier_toolkit.pipelines.run_multipathway_analysis:main"
 glacier-sign-flip-validation = "glacier_toolkit.pipelines.run_sign_flip_validation:main"
 glacier-era5-seb-analysis = "glacier_toolkit.pipelines.run_era5_seb_analysis:main"
+glacier-refit-with-coverage-filter = "glacier_toolkit.pipelines.refit_with_coverage_filter:main"
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Hatchling — package discovery
