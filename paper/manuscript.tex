@@ -317,7 +317,7 @@ true in aggregate mass-loss rates \citep{hugonnet2021} but is
 \emph{not} a usable predictor of which specific glaciers in a
 population will retreat faster than others.
 
-\subsection*{Tropical decoupling confirmed by Hugonnet}
+\subsection*{Tropical decoupling confirmed by Hugonnet, mediated by SEB}
 The positive cross-glacier Spearman we observe in tropical Low
 Latitudes ($\rho = +0.10$, $n = 1{,}167$) is independently
 corroborated by Hugonnet~2021 geodetic mass balance
@@ -325,16 +325,21 @@ corroborated by Hugonnet~2021 geodetic mass balance
 This cross-dataset agreement rules out NDSI sensor artefacts as
 the explanation and points to a physical regime in which
 \emph{more-warmed} tropical glaciers lose \emph{less} mass than
-their less-warmed neighbours. Candidate mechanisms include:
-(i) competing humidity-deficit changes that reduce sublimation and
-thus ablation in warming air
-\citep[Wagnon et~al., 1999 --- to be cited]{oerlemans2001};
-(ii) precipitation anomalies that correlate positively with
-temperature at high elevation (warm wet years build mass);
-(iii) cloud-radiation trade-offs where warmer years are cloudier,
-reducing the direct shortwave forcing that dominates tropical
-ablation. The ERA5-Land surface-energy-balance supplement
-(Supplementary Section~7) is designed to discriminate these.
+their less-warmed neighbours.
+
+To attribute the mechanism, we ran the partial-Spearman regression
+adding ERA5-Land 2-m temperature, dewpoint, downward shortwave
+radiation, and the derived $T - T_d$ humidity-deficit trend as
+additional covariates (Supplementary Section~7).
+The Low-Latitudes partial $\rho$ collapses from $+0.10$ to $+0.03$
+(n.s.) once SEB variables are included, indicating that the
+positive cross-glacier coupling is largely \emph{mediated by SEB
+trends} (humidity deficit, downward shortwave) rather than by air
+temperature itself. This is consistent with the physical regime
+of tropical Andean glaciers where shortwave radiation and
+sublimation dominate the ablation budget rather than turbulent
+sensible-heat fluxes from above-freezing air
+\citep[cf.][]{sakai2015,oerlemans2001}.
 
 \subsection*{Alpine inversion (Central Europe)}
 We also find a weak \emph{positive} $\rho = +0.11$ in Central

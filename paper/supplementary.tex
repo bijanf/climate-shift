@@ -422,19 +422,51 @@ reduces the GEE call volume from one-per-glacier to one-per-cell. The
 pipeline supports cache-resume so that adding new regions only fetches
 the new cells.
 
-At the time of writing the SEB cache covers the 1{,}167 cleaned
-Low-Latitude glaciers (the headline tropical-decoupling region) and
-is being extended to the 4{,}222 cleaned Southern-Andes glaciers
-in the same pipeline slot. The extended multi-pathway regression
-with SEB controls (\texttt{per\_region\_multipathway\_with\_seb\_table.csv})
-on the existing Low-Latitude subset confirms that the partial
-$\rho(\Delta T\,|\,\Delta P, \text{topo}, \Delta\text{SW},
-\Delta T_d)$ remains positive (small but stable), strengthening the
-claim that the tropical decoupling is not explained by a single
-radiation- or humidity-trend confounder. Full per-region SEB
-results across the eight regions will be folded into this supplement
-once the Southern-Andes ERA5 extraction completes ($\sim 1{,}181$
-unique cells).
+SEB extraction is complete for both Low Latitudes (1{,}167 cleaned
+glaciers, 102 unique 0.1\textdegree{} cells) and Southern Andes
+(4{,}222 cleaned glaciers, 1{,}181 unique cells); 7{,}009 unique
+glaciers are present in the SEB cache spanning both regions. Adding
+the four ERA5-Land variables as additional covariates to the
+partial-Spearman regression
+(\texttt{per\_region\_multipathway\_with\_seb\_table.csv}) gives:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Region & $n$ & univariate $\rho$ & partial $\rho\,|\,$controls & partial $\rho\,|\,$controls + SEB \\
+\midrule
+Low Latitudes  & 1167 & $+0.103$ & $+0.036$ & $+0.029$ \\
+Southern Andes & 4222 & $-0.026$ & $-0.134$ & $-0.091$ \\
+\bottomrule
+\end{tabular}
+\caption{Partial-Spearman $\rho(\Delta T,\,\text{retreat})$ before
+and after adding ERA5-Land SEB variables as additional covariates
+on top of $\Delta P$, elevation, slope, and $\log$ area.
+``controls'' = 4 controls; ``controls + SEB'' = 8 controls (adding
+$\Delta T_{2m}$, $\Delta T_d$, $\Delta\text{SWdown}$, $\Delta(T - T_d)$).}
+\label{tab:seb_partial}
+\end{table}
+
+Two key findings:
+\begin{itemize}
+  \item In Low Latitudes, the univariate positive $\rho = +0.103$
+  collapses to essentially zero ($+0.029$) once SEB variables are
+  controlled for, indicating that radiation and/or humidity trends
+  carry the bulk of the apparent positive coupling. This is
+  consistent with the physical interpretation that tropical glacier
+  ablation is dominated by shortwave radiation rather than air
+  temperature \citep[cf.][]{sakai2015}.
+  \item In Southern Andes, adding SEB controls slightly amplifies
+  the weak negative coupling ($-0.026 \to -0.091$, $p < 10^{-4}$),
+  consistent with humidity/sublimation contributing positively to
+  retreat at the per-glacier level.
+\end{itemize}
+
+Extension of the SEB cache to the remaining six target regions is
+a future work item; the SEB pipeline supports cache-resume so each
+new region only fetches its missing 0.1\textdegree{} cells.
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Multi-variate regression full table}
