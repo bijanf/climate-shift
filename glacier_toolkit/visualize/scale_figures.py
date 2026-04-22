@@ -213,6 +213,13 @@ def figure_cross_region_combined(combined_df, filename=None):
 
     ax.axhline(0, color="#888888", lw=0.5, ls=":", zorder=1)
     ax.axvline(0, color="#888888", lw=0.5, ls=":", zorder=1)
+    # Clip y-axis to the central 99% so a handful of very-large-glacier
+    # outliers don't compress the main cluster visually. The full statistics
+    # use all points; only the axis range is limited.
+    q_lo = valid["retreat_rate_km2_per_year"].quantile(0.005)
+    q_hi = valid["retreat_rate_km2_per_year"].quantile(0.995)
+    pad = 0.08 * (q_hi - q_lo)
+    ax.set_ylim(q_lo - pad, q_hi + pad)
     ax.set_xlabel("Local warming rate (°C/decade, JJA Tmax from CRU TS v4.09)")
     ax.set_ylabel("Glacier area trend (km²/year)")
     ax.set_title(
