@@ -64,20 +64,40 @@ def main():
 
     # ── ERA5 SEB extraction per glacier via unique-cell optimisation ─────
     seb_cache_path = out_dir / "per_glacier_era5_seb.csv"
+
+    cached_seb = pd.DataFrame()
     if seb_cache_path.exists() and not args.refresh:
-        seb_df = pd.read_csv(seb_cache_path)
-        print(f"  Loaded cached SEB trends: {len(seb_df)} glaciers")
-    else:
-        print("  Extracting ERA5 SEB trends per glacier (via unique 0.1° cells)...")
+        cached_seb = pd.read_csv(seb_cache_path)
+        print(f"  Loaded cached SEB trends: {len(cached_seb)} glaciers")
+
+    want = enriched[["glac_id", "lat", "lon"]].dropna()
+    have_ids = set(cached_seb["glac_id"]) if len(cached_seb) else set()
+    missing = want[~want["glac_id"].isin(have_ids)]
+
+    if args.refresh or len(missing) > 0:
+        if args.refresh:
+            print(f"  Refreshing: extracting ERA5 SEB for all {len(want)} glaciers")
+            target = want
+        else:
+            print(f"  Resuming: extracting ERA5 SEB for {len(missing)} missing glaciers")
+            target = missing
         # Hemisphere-aware season months (default: all months — integrated over year)
-        seb_df = extract_era5_seb_by_unique_cell(
-            enriched[["glac_id", "lat", "lon"]].dropna(),
+        new_seb = extract_era5_seb_by_unique_cell(
+            target,
             year_start=args.year_start,
             year_end=args.year_end,
             season_months=None,
         )
+        if args.refresh or len(cached_seb) == 0:
+            seb_df = new_seb
+        else:
+            seb_df = pd.concat([cached_seb, new_seb], ignore_index=True).drop_duplicates(
+                subset="glac_id", keep="last"
+            )
         seb_df.to_csv(seb_cache_path, index=False)
-        print(f"  Saved SEB trends: {seb_cache_path}")
+        print(f"  Saved SEB trends: {seb_cache_path} ({len(seb_df)} glaciers)")
+    else:
+        seb_df = cached_seb
 
     # ── Join SEB trends into the per-glacier df ──────────────────────────
     merged = pd.merge(enriched, seb_df, on="glac_id", how="left")
