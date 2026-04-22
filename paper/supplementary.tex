@@ -243,8 +243,9 @@ three complementary estimators
 \end{enumerate}
 
 Per-region results on $n = 11{,}086$ glaciers with valid
-precipitation trends (Supplementary Table~S3,
-\texttt{per\_region\_multipathway\_table.csv}) give the following
+precipitation trends
+(\texttt{per\_region\_multipathway\_table.csv}, visualised in
+Supplementary Fig.~\ref{fig:multipathway}) give the following
 headline findings:
 
 \begin{itemize}
@@ -267,6 +268,19 @@ headline findings:
   $\Delta T \to$ retreat rank-order.
 \end{itemize}
 
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{../glacier_outputs/paper/multipathway/fig_multipathway_by_region.pdf}
+\caption{Three-panel indirect-pathway decomposition per region.
+Left: univariate cross-glacier Spearman $\rho(\Delta T, \text{retreat})$
+vs.\ partial $\rho$ after controlling for $\Delta P$, elevation, slope,
+and $\log$ area. Middle: standardised bivariate OLS coefficients on
+$\Delta T$ and $\Delta P$, directly comparable. Right: proportion of
+the $\Delta T$ effect mediated by $\Delta P$ via Baron--Kenny
+decomposition.
+\label{fig:multipathway}}
+\end{figure}
+
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Hugonnet 2021 sign-flip validation}
 
@@ -276,20 +290,57 @@ per-glacier specific mass balance \texttt{dmdtda} (m w.e.~yr$^{-1}$,
 DEM differencing, 2000--2020) via RGI-ID join
 (\texttt{glacier\_toolkit/pipelines/run\_sign\_flip\_validation.py}).
 
-In six of seven regions the sign of $\rho(\Delta T, \cdot)$ agrees
-between our NDSI area trend and Hugonnet mass balance
-(Supplementary Table~S4). The one disagreement is Southern Andes:
-our NDSI shows $\rho = +0.28$ while Hugonnet shows $\rho = -0.21$.
-This is the classical ``thinning without retreat'' pattern of
-calving tidewater icefields: dynamic ice flow replenishes the
-terminus so the areal footprint stays stable while mass is lost
-(Willis et al.~2012, among others).
+In five of six regions with $\geq 20$ matched glaciers the sign of
+$\rho(\Delta T, \cdot)$ agrees between our NDSI area trend and
+Hugonnet mass balance (Supplementary Table~\ref{tab:signflip}). The
+one disagreement is Southern Andes: our NDSI shows $\rho = +0.28$
+while Hugonnet shows $\rho = -0.21$. This is the classical
+``thinning without retreat'' pattern of calving tidewater icefields:
+dynamic ice flow replenishes the terminus so the areal footprint
+stays stable while mass is lost (Willis et al.~2012, among others).
 
 Crucially, the \emph{positive} tropical coupling ($\rho > 0$ in Low
-Latitudes, Scandinavia) is confirmed by Hugonnet mass balance --- it
-is not an NDSI artefact. This supports the paper's claim that the
-regional sign flip reflects physical differences in which SEB term
-dominates, rather than instrument limitations.
+Latitudes) is confirmed by Hugonnet mass balance
+($\rho_{\mathrm{Hugonnet}} = +0.154$, $p < 10^{-5}$, $n = 839$) ---
+it is not an NDSI artefact. This supports the paper's claim that
+the regional sign flip reflects physical differences in which SEB
+term dominates, rather than instrument limitations.
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrrc}
+\toprule
+Region & $n$ & $\rho_\mathrm{ours}$ & $\rho_\mathrm{Hugonnet}$ & $\rho_\mathrm{cross}$ & signs agree? \\
+\midrule
+Central Europe   & 170 & $+0.097$ & $+0.046$ & $+0.154$ & \checkmark \\
+Iceland          & 191 & $-0.099$ & $-0.150$ & $+0.371$ & \checkmark \\
+Low Latitudes    & 839 & $+0.289$ & $+0.154$ & $+0.211$ & \checkmark \\
+New Zealand      & 277 & $-0.002$ & $-0.099$ & $-0.286$ & \checkmark \\
+Scandinavia      & 694 & $+0.142$ & $+0.148$ & $+0.089$ & \checkmark \\
+Southern Andes   & 2931 & $+0.277$ & $-0.213$ & $-0.189$ & $\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Per-region sign-flip validation. $\rho_\mathrm{ours}$ is the
+cross-glacier Spearman correlation of our NDSI area-trend slope with
+local warming rate; $\rho_\mathrm{Hugonnet}$ is the equivalent using
+Hugonnet~2021 specific mass balance (\texttt{dmdtda}) instead of the
+area slope. $\rho_\mathrm{cross}$ directly compares our NDSI trend to
+\texttt{dmdtda} across matched glaciers (same convention: negative =
+losing). Southern Andes is the only disagreement, reflecting
+calving-terminus thinning invisible to NDSI.
+\label{tab:signflip}}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.9\textwidth]{../glacier_outputs/paper/sign_flip_validation/fig_sign_flip_comparison.pdf}
+\caption{Side-by-side per-region Spearman $\rho$: our NDSI area-trend
+vs.\ Hugonnet~2021 \texttt{dmdtda}. The two datasets agree in sign in
+five of six regions; Southern Andes is the exception (NDSI-blind
+calving thinning).
+\label{fig:signflip}}
+\end{figure}
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{ERA5-Land surface-energy-balance (SEB) supplement}
