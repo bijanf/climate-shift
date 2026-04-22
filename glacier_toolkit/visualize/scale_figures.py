@@ -114,7 +114,7 @@ def figure_per_region_scatter_grid(combined_df, filename=None):
     fig.supxlabel("Local warming rate (°C/decade)", fontsize=10)
     fig.supylabel("Glacier area trend (km²/year)", fontsize=10)
     fig.suptitle(
-        "Climate-glacier coupling varies dramatically by region (Phase 2)",
+        "Climate-glacier coupling varies dramatically by region",
         fontsize=11,
         fontweight="bold",
         y=1.00,
@@ -216,7 +216,7 @@ def figure_cross_region_combined(combined_df, filename=None):
     ax.set_xlabel("Local warming rate (°C/decade, JJA Tmax from CRU TS v4.09)")
     ax.set_ylabel("Glacier area trend (km²/year)")
     ax.set_title(
-        "Phase 2: cross-region climate-glacier coupling",
+        "Global per-glacier climate-retreat coupling",
         fontsize=11,
         fontweight="bold",
         pad=8,
@@ -355,8 +355,9 @@ def figure_world_map_scale(combined_df, filename=None):
     cbar.set_label("Glacier area trend (km²/year)", fontsize=9)
     cbar.ax.tick_params(labelsize=8)
 
+    n_regions = valid["glacier_region"].nunique()
     ax.set_title(
-        f"Phase 2: {len(valid)} glaciers across 5 regions",
+        f"{len(valid):,} glaciers across {n_regions} regions",
         fontsize=11,
         fontweight="bold",
         pad=8,
