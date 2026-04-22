@@ -455,6 +455,16 @@ def figure_hugonnet_validation(matched_df, stats_dict=None, filename=None):
 
     ax.axhline(0, color="#888888", lw=0.4, ls=":", zorder=1)
     ax.axvline(0, color="#888888", lw=0.4, ls=":", zorder=1)
+    # Clip to the central 99% to suppress single-glacier outliers without
+    # dropping points from the statistics.
+    q_low = df["retreat_rate_km2_per_year"].quantile(0.005)
+    q_hi = df["retreat_rate_km2_per_year"].quantile(0.995)
+    pad = 0.05 * (q_hi - q_low)
+    ax.set_xlim(q_low - pad, q_hi + pad)
+    q_low_y = df["dmdtda"].quantile(0.005)
+    q_hi_y = df["dmdtda"].quantile(0.995)
+    pad_y = 0.05 * (q_hi_y - q_low_y)
+    ax.set_ylim(q_low_y - pad_y, q_hi_y + pad_y)
     ax.set_xlabel("Our area trend (km²/year, NDSI from Landsat 1985–2024)")
     ax.set_ylabel("Hugonnet 2021 specific mass balance (m w.e./yr, 2000–2019)")
     ax.set_title(
@@ -467,11 +477,13 @@ def figure_hugonnet_validation(matched_df, stats_dict=None, filename=None):
 
     # Stats box
     if stats_dict:
+        sr = stats_dict.get("spearman_r", stats_dict.get("spearman_rho", float("nan")))
+        sp = stats_dict.get("spearman_p", float("nan"))
         stats_text = (
             f"n = {stats_dict.get('n_matched', '?')}\n"
-            f"Pearson r = {stats_dict.get('pearson_r', float('nan')):+.3f}\n"
-            f"Spearman ρ = {stats_dict.get('spearman_r', float('nan')):+.3f}\n"
-            f"p = {stats_dict.get('pearson_p', float('nan')):.2g}"
+            f"Pearson r = {stats_dict.get('pearson_r', float('nan')):+.3f} "
+            f"(p = {stats_dict.get('pearson_p', float('nan')):.1g})\n"
+            f"Spearman ρ = {sr:+.3f} (p = {sp:.1g})"
         )
         ax.text(
             0.02,
