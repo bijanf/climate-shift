@@ -315,8 +315,6 @@ def extract_era5_seb_multi(
             ee.Filter.calendarRange(min(season_months), max(season_months), "month")
         )
 
-    var_list = ee.List(variables)
-
     def reduce_monthly(img):
         means = img.reduceRegion(
             reducer=ee.Reducer.mean(),

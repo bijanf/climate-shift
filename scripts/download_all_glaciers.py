@@ -79,7 +79,7 @@ def main():
                 continue
 
             try:
-                path = export_annual_ndsi(glacier, year, output_dir=glacier_dir)
+                export_annual_ndsi(glacier, year, output_dir=glacier_dir)
                 glacier_log["years"][year_key] = "ok"
                 done += 1
                 elapsed = time.time() - start_time

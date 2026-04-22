@@ -116,7 +116,8 @@ def main():
         "elevation_median_m",
         "slope_deg",
         "log_area",
-    ] + seb_control_cols
+        *seb_control_cols,
+    ]
 
     if "log_area" not in merged.columns:
         if "rgi_area_km2" in merged.columns:

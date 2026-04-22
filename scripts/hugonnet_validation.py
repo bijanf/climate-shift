@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -23,7 +24,12 @@ import pandas as pd
 from scipy import stats
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-HUGONNET_CSV = PROJECT_ROOT / "glacier_data" / "hugonnet" / "hugonnet_2021_ds_rgi60_pergla_rates_10_20_worldwide.csv"
+HUGONNET_CSV = (
+    PROJECT_ROOT
+    / "glacier_data"
+    / "hugonnet"
+    / "hugonnet_2021_ds_rgi60_pergla_rates_10_20_worldwide.csv"
+)
 RGI_CSV = PROJECT_ROOT / "glacier_data" / "hugonnet" / "rgi62_stats.csv"
 RESULTS_JSON = PROJECT_ROOT / "glacier_outputs" / "paper" / "results.json"
 OUT_TABLE = PROJECT_ROOT / "glacier_outputs" / "paper" / "hugonnet_validation_table.csv"
@@ -37,7 +43,10 @@ def haversine_km(lat1, lon1, lat2, lon2):
     R = 6371.0
     dlat = np.radians(lat2 - lat1)
     dlon = np.radians(lon2 - lon1)
-    a = np.sin(dlat / 2) ** 2 + np.cos(np.radians(lat1)) * np.cos(np.radians(lat2)) * np.sin(dlon / 2) ** 2
+    a = (
+        np.sin(dlat / 2) ** 2
+        + np.cos(np.radians(lat1)) * np.cos(np.radians(lat2)) * np.sin(dlon / 2) ** 2
+    )
     return R * 2 * np.arcsin(np.sqrt(a))
 
 
@@ -46,13 +55,15 @@ def load_our_glaciers():
         data = json.load(f)
     rows = []
     for g in data["per_glacier"]:
-        rows.append({
-            "key": g["key"],
-            "glacier_name": g["glacier_name"],
-            "lat": g["lat"],
-            "lon": g["lon"],
-            "retreat_rate_km2_yr": g["retreat_rate_km2_per_year"],
-        })
+        rows.append(
+            {
+                "key": g["key"],
+                "glacier_name": g["glacier_name"],
+                "lat": g["lat"],
+                "lon": g["lon"],
+                "retreat_rate_km2_yr": g["retreat_rate_km2_per_year"],
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -78,7 +89,9 @@ def match_glaciers(ours, rgi, hugonnet):
         idx = np.argmin(dists)
         min_dist = dists[idx]
         if min_dist > MAX_DIST_KM:
-            print(f"  {row['key']}: no RGI match within {MAX_DIST_KM} km (nearest {min_dist:.1f} km)")
+            print(
+                f"  {row['key']}: no RGI match within {MAX_DIST_KM} km (nearest {min_dist:.1f} km)"
+            )
             continue
 
         rgi_id = rgi.iloc[idx]["rgiid"]
@@ -89,19 +102,21 @@ def match_glaciers(ours, rgi, hugonnet):
             continue
 
         hugo = hugo_row.iloc[0]
-        matched.append({
-            "key": row["key"],
-            "glacier_name": row["glacier_name"],
-            "lat": row["lat"],
-            "lon": row["lon"],
-            "rgiid": rgi_id,
-            "rgi_name": rgi_name if pd.notna(rgi_name) else "",
-            "match_dist_km": round(min_dist, 2),
-            "retreat_rate_km2_yr": row["retreat_rate_km2_yr"],
-            "hugonnet_dmdtda_m_we_yr": hugo["dmdtda"],
-            "hugonnet_dmdtda_err": hugo["err_dmdtda"],
-            "hugonnet_area_km2": hugo["area"],
-        })
+        matched.append(
+            {
+                "key": row["key"],
+                "glacier_name": row["glacier_name"],
+                "lat": row["lat"],
+                "lon": row["lon"],
+                "rgiid": rgi_id,
+                "rgi_name": rgi_name if pd.notna(rgi_name) else "",
+                "match_dist_km": round(min_dist, 2),
+                "retreat_rate_km2_yr": row["retreat_rate_km2_yr"],
+                "hugonnet_dmdtda_m_we_yr": hugo["dmdtda"],
+                "hugonnet_dmdtda_err": hugo["err_dmdtda"],
+                "hugonnet_area_km2": hugo["area"],
+            }
+        )
         print(f"  {row['key']}: matched {rgi_id} ({min_dist:.2f} km)")
 
     return pd.DataFrame(matched)
@@ -123,8 +138,10 @@ def make_scatter(df, out_dir):
         ax.annotate(
             row["key"],
             (row["retreat_rate_km2_yr"], row["hugonnet_dmdtda_m_we_yr"]),
-            fontsize=6.5, alpha=0.8,
-            xytext=(4, 4), textcoords="offset points",
+            fontsize=6.5,
+            alpha=0.8,
+            xytext=(4, 4),
+            textcoords="offset points",
         )
 
     ax.set_xlabel("NDSI retreat rate (km²/yr)", fontsize=11)
@@ -167,12 +184,8 @@ def main():
         print("ERROR: too few matches for meaningful correlation")
         return
 
-    sr, sp = stats.spearmanr(
-        matched["retreat_rate_km2_yr"], matched["hugonnet_dmdtda_m_we_yr"]
-    )
-    pr, pp = stats.pearsonr(
-        matched["retreat_rate_km2_yr"], matched["hugonnet_dmdtda_m_we_yr"]
-    )
+    sr, sp = stats.spearmanr(matched["retreat_rate_km2_yr"], matched["hugonnet_dmdtda_m_we_yr"])
+    pr, pp = stats.pearsonr(matched["retreat_rate_km2_yr"], matched["hugonnet_dmdtda_m_we_yr"])
     print(f"\n  Spearman rho = {sr:.4f}, p = {sp:.4e}")
     print(f"  Pearson  r   = {pr:.4f}, p = {pp:.4e}")
 
