@@ -178,8 +178,15 @@ def _harmonize_to_l8(image, sensor_key):
 
 
 def _best_sensor_for_year(year):
-    """Pick the best Landsat sensor available for a given year."""
-    if year >= 2021:
+    """Pick the best Landsat sensor available for a given year.
+
+    Landsat 9 launched 2021-09-27 and began routine data collection in
+    early 2022, so JJA 2021 composites built from L9 alone return an
+    empty collection; years 2021 and earlier fall back to L8. For
+    Southern-Hemisphere ``year=2022`` composites (Dec 2021 - Feb 2022)
+    L9 data is available so the threshold fires at 2022.
+    """
+    if year >= 2022:
         return "L9"
     elif year >= 2013:
         return "L8"
