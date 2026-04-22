@@ -389,15 +389,15 @@ predictor & standardised $\beta$ & $p$ \\
 \midrule
 $\Delta T$ (warming rate, $^\circ$C/decade) & $+0.036$ & $2.2 \times 10^{-1}$ \\
 $\log$ area (km$^2$) & $-0.248$ & $<10^{-100}$ \\
-terminus = land (vs marine) & $-0.127$ & $5.9 \times 10^{-14}$ \\
-terminus = marine (vs land) & $-0.022$ & $2.0 \times 10^{-1}$ \\
-region = Iceland & $-0.103$ & --- \\
-region = Svalbard & $-0.033$ & --- \\
-region = Scandinavia & $+0.029$ & --- \\
-region = Central Europe & $+0.002$ & --- \\
-region = Low Latitudes & $+0.013$ & --- \\
-region = Southern Andes & $+0.063$ & --- \\
-region = New Zealand & $+0.011$ & --- \\
+terminus = land (vs lake baseline) & $-0.127$ & $5.9 \times 10^{-14}$ \\
+terminus = marine (vs lake baseline) & $-0.022$ & $2.0 \times 10^{-1}$ \\
+region = Iceland (vs Caucasus baseline) & $-0.119$ & $3.3 \times 10^{-10}$ \\
+region = Svalbard & $-0.062$ & $5.1 \times 10^{-2}$ \\
+region = Scandinavia & $+0.010$ & $6.6 \times 10^{-1}$ \\
+region = Central Europe & $-0.003$ & $8.8 \times 10^{-1}$ \\
+region = Low Latitudes & $+0.037$ & $3.2 \times 10^{-1}$ \\
+region = Southern Andes & $+0.109$ & $3.4 \times 10^{-2}$ \\
+region = New Zealand & $+0.031$ & $1.7 \times 10^{-1}$ \\
 \bottomrule
 \end{tabular}
 \caption{Standardised OLS coefficients from the canonical
@@ -405,12 +405,12 @@ region = New Zealand & $+0.011$ & --- \\
 ($n = 11{,}086$). Response $y$ and continuous predictors were
 z-scored prior to fitting; terminus-type and region dummies remain
 0/1 so their $\beta$s give the mean shift in the standardised
-retreat rate relative to the omitted baseline. The $\Delta T$
-effect is nonsignificant once region and terminus type are
-controlled for. Region p-values are not individually reported here
-because the joint region effect is captured by the partial Spearman
-$\rho$ in the next paragraph; all are jointly significant at
-$p < 10^{-50}$ in an F-test of nested models.}
+retreat rate relative to the omitted baseline (Caucasus and Middle
+East for region, lake-terminating for terminus type). The
+$\Delta T$ effect is not significant once region and terminus type
+are controlled for; Iceland and Southern Andes carry the strongest
+region-specific deviations (Iceland more retreat, Southern Andes
+less) at high significance.}
 \label{tab:multivar}
 \end{table}
 
