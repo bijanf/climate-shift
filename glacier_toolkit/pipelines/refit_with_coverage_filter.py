@@ -58,7 +58,10 @@ def refit_region(areas_path, results_path, threshold_frac: float = 0.30, min_yea
                 "n_years_clean": len(sub),
             }
         )
-    clean = pd.DataFrame(rows)
+    clean = pd.DataFrame(
+        rows,
+        columns=["glac_id", "retreat_rate_km2_per_year", "retreat_p", "retreat_r2", "n_years_clean"],
+    )
 
     rd = pd.read_csv(results_path, low_memory=False)
     # Preserve original slope as *_raw
