@@ -79,7 +79,11 @@ def main():
 
     # ── Step 1: Load all available per-region results ────────────────────────
     print("\n  Step 1: Load all regional results from cache")
-    cache_files = sorted(PAPER_OUT_DIR.glob("global_results_region_*.csv"))
+    cache_files = sorted(
+        f
+        for f in PAPER_OUT_DIR.glob("global_results_region_*.csv")
+        if f.stem.split("_")[-1].isdigit()
+    )
     if args.regions:
         wanted = set(args.regions)
         cache_files = [f for f in cache_files if int(f.stem.split("_")[-1]) in wanted]

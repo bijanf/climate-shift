@@ -224,7 +224,11 @@ def main():
     out_dir.mkdir(exist_ok=True, parents=True)
 
     # ── Load per-region results ──────────────────────────────────────────
-    region_files = sorted(PAPER_OUT_DIR.glob("global_results_region_*.csv"))
+    region_files = sorted(
+        f
+        for f in PAPER_OUT_DIR.glob("global_results_region_*.csv")
+        if f.stem.split("_")[-1].isdigit()
+    )
     if args.regions:
         wanted = set(args.regions)
         region_files = [f for f in region_files if int(f.stem.split("_")[-1]) in wanted]

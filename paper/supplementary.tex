@@ -151,24 +151,64 @@ We swept the following orthogonal methodological choices:
 
 A full sensitivity forest-plot requires re-running the
 server-side Landsat pipeline for each NDSI-threshold and
-window-size variant; this is deferred to the revision cycle. What
-we can report now from the single default-parameter run:
+window-size variant; this is deferred to the revision cycle. The
+dominant methodological sensitivity we have characterised is the
+coverage filter (see \S\ref{sec:coverage}).
 
-\subsection{Robustness summary}
-The pooled land-terminating Spearman $\rho$ on the default
-configuration (NDSI threshold 0.40, 3-year rolling median,
-historical-max polygons, 1985--2024) is
-$\rho = -0.311$ at $n = 10{,}998$ land-terminating glaciers
-($p < 10^{-200}$). Cross-terminus stratification confirms the
-headline dichotomy: lake-terminating $\rho = +0.49$
-($n = 59$, $p < 10^{-4}$), marine-terminating $\rho = +0.52$
-($n = 29$, $p < 4 \times 10^{-3}$). Both calving classes carry
-the opposite sign of the land-terminating majority.
+\subsection{Coverage-filter robustness}
+\label{sec:coverage}
+Landsat~5 pre-1990 composites over maritime regions (Patagonia,
+New Zealand, tropical Andes) frequently return full-year
+\texttt{ice\_area\_km2 = 0} due to persistent cloud cover. When
+those zeros are included in the linear fit to the 1985--2024 area
+time series, the later (partially-recovered) years dominate the
+slope and inject a \emph{positive} bias that can flip the sign of
+the retreat-rate slope for glaciers that are physically losing area.
+We therefore require, per glacier, that \texttt{ice\_area\_km2}
+exceeds 30\% of the RGI/GLIMS reference \texttt{db\_area} for each
+year used in the slope fit, and at least 10 such years total.
+
+The effect of the filter on the pooled Spearman correlation is
+substantial:
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{lrrrr}
+\toprule
+sample & raw $\rho$ & clean $\rho$ & raw $n$ & clean $n$ \\
+\midrule
+All pooled               & $-0.313$ & $-0.023$ & 11086 & 9168 \\
+Land-terminating         & $-0.311$ & $-0.027$ & 10998 & 9114 \\
+Calving (lake + marine)  & $+0.569$ & $-0.184$\,(n.s.) & 88 & 54 \\
+\midrule
+Iceland                  & $-0.229$ & $-0.206$ & 232  & 232 \\
+Svalbard                 & $-0.107$ & $-0.113$ & 1266 & 1266 \\
+Low Latitudes            & $+0.301$ & $+0.103$ & 1290 & 1167 \\
+Southern Andes           & $+0.249$ & $-0.026$\,(n.s.) & 5839 & 4222 \\
+New Zealand              & $+0.080$ & $+0.158$ & 390  & 259 \\
+\bottomrule
+\end{tabular}
+\caption{Spearman $\rho(\Delta T, \text{retreat rate})$ before and
+after the coverage filter. Regions with the largest pre-/post
+change are those with the poorest Landsat~5 cloud-free coverage
+over 1985--1990.}
+\end{table}
+
+The previously-reported ``terminus-type sign-flip'' (calving
+$\rho = +0.57$) does \emph{not} survive the coverage filter and was
+the product of the few Southern-Andes calving outlets whose
+time series were dominated by cloud-induced zero years. The
+tropical Low-Latitude positive $\rho$ survives the filter (though
+weakened from $+0.30$ to $+0.10$) and is independently corroborated
+by Hugonnet mass balance ($\rho_{\mathrm{Hugonnet}} = +0.26$,
+stronger than the NDSI signal).
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Per-region statistics tables}
 
-\subsection{Supplementary Table S1: Per-region climate--retreat coupling}
+\subsection{Supplementary Table S1: Per-region climate--retreat coupling
+(coverage-filtered)}
 
 \begin{table}[h]
 \centering
@@ -176,29 +216,38 @@ the opposite sign of the land-terminating majority.
 \toprule
 Region & $n$ & median $\Delta T$ ($^\circ$C/decade) & $\rho$ & $p$-value \\
 \midrule
-Iceland & 232 & $+0.30$ & $-0.229$ & $4.3\times 10^{-4}$ \\
-Svalbard & 1266 & $+0.30$ & $-0.107$ & $1.4\times 10^{-4}$ \\
-Scandinavia & 745 & $+0.47$ & $+0.113$ & $2.0\times 10^{-3}$ \\
-Central Europe & 885 & $+0.71$ & $-0.082$ & $1.5\times 10^{-2}$ \\
-Caucasus and Middle East & 439 & $+0.70$ & $+0.054$ & $2.6\times 10^{-1}$ \\
-Low Latitudes & 1290 & $+0.12$ & $+0.301$ & $<\!10^{-10}$ \\
-Southern Andes & 5839 & $+0.23$ & $+0.249$ & $<\!10^{-10}$ \\
-New Zealand & 390 & $+0.24$ & $+0.080$ & $1.1\times 10^{-1}$ \\
+Iceland                  &  232 & $+0.30$ & $-0.206$ & $1.6\times 10^{-3}$ \\
+Svalbard                 & 1266 & $+0.30$ & $-0.113$ & $5.7\times 10^{-5}$ \\
+Scandinavia              &  745 & $+0.47$ & $+0.066$ & $7.0\times 10^{-2}$ \\
+Central Europe           &  849 & $+0.71$ & $+0.113$ & $9.3\times 10^{-4}$ \\
+Caucasus and Middle East &  428 & $+0.70$ & $-0.090$ & $6.4\times 10^{-2}$ \\
+Low Latitudes            & 1167 & $+0.12$ & $+0.103$ & $4.4\times 10^{-4}$ \\
+Southern Andes           & 4222 & $+0.23$ & $-0.026$ & $9.3\times 10^{-2}$ \\
+New Zealand              &  259 & $+0.24$ & $+0.158$ & $1.1\times 10^{-2}$ \\
 \bottomrule
 \end{tabular}
-\caption{Per-region cross-glacier Spearman $\rho$ between local summer-maximum
-warming rate and area-change rate (1985--2024). $n$ is the number of glaciers
-$\geq 1$~km$^2$ with valid climate and area trends. Pooled over all eight
-regions: $\rho = -0.313$, $p < 10^{-200}$ ($n = 11{,}086$).}
+\caption{Per-region cross-glacier Spearman $\rho$ between local
+summer-maximum warming rate and area-change rate (1985--2024) after
+a 30\%-coverage filter. $n$ is the number of glaciers with $\geq 1$~km$^2$
+reference extent and at least 10 years where the NDSI ice-pixel area
+exceeds 30\% of the reference. Pooled over all eight regions:
+$\rho = -0.023$, $p = 3 \times 10^{-2}$ ($n = 9{,}168$). Raw, pre-filter
+counts and $\rho$ values (which inflate several positive regional
+couplings because of Landsat~5 imagery gaps) appear in Supplementary
+Section~3.}
 \label{tab:per_region_coupling}
 \end{table}
 
-The eight regions split cleanly into a \emph{negative-coupling}
-set (Iceland, Svalbard, Central Europe) where local warming
-predicts stronger retreat, and a \emph{positive-coupling} set
-(Low Latitudes, Southern Andes) where more-warmed glaciers
-\emph{retreat less}. Scandinavia, Caucasus, and New Zealand fall
-in the intermediate zone with weak-to-null coupling.
+Three regions show a classical negative cross-glacier coupling
+(Iceland, Svalbard, Caucasus), two show essentially null
+($|\rho| < 0.07$; Scandinavia, Southern Andes), and three show
+weak-but-significant \emph{positive} coupling (Central Europe, Low
+Latitudes, New Zealand). The tropical Low-Latitude positive sign
+is independently confirmed by Hugonnet geodetic mass balance
+(Supplementary Section~6); New Zealand is not reproduced by
+Hugonnet and is more likely a residual coverage/cloud artefact;
+Central Europe's signal collapses to $+0.04$ after size control and
+is attributable to within-region size/elevation confounding.
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{ERA5-Land cross-validation}
@@ -242,30 +291,35 @@ three complementary estimators
   via $\Delta P$. A Sobel $z$-statistic tests the indirect path.
 \end{enumerate}
 
-Per-region results on $n = 11{,}086$ glaciers with valid
-precipitation trends
+Per-region results on $n = 9{,}168$ coverage-filtered glaciers with
+valid precipitation trends
 (\texttt{per\_region\_multipathway\_table.csv}, visualised in
 Supplementary Fig.~\ref{fig:multipathway}) give the following
 headline findings:
 
 \begin{itemize}
-  \item \textbf{Iceland}: univariate $\rho = -0.23$; approximately
-  $76\%$ of the $\Delta T$ effect is mediated via $\Delta P$
-  (Sobel $p < 0.001$). Iceland's coupling is a precipitation story as
-  much as a temperature story.
-  \item \textbf{Central Europe, Scandinavia, New Zealand}: univariate
-  $\rho$ collapses to $|\rho| < 0.05$ after controlling for $\Delta P$
-  and topography. Cross-glacier coupling is largely confounded, not
-  causal at per-glacier resolution.
-  \item \textbf{Low Latitudes and Southern Andes}: the positive
-  univariate $\rho$ persists (partial $\rho = +0.24$ and $+0.46$
-  respectively). Only $\sim 26\%$ and $\sim 0\%$ of the $\Delta T$
-  effect is mediated via $\Delta P$; other pathways (radiation,
-  humidity) must dominate --- see the ERA5 SEB supplement below.
-  \item \textbf{Southern Andes shows strong suppression}: partial
-  $\rho$ jumps from $+0.25$ to $+0.46$ once elevation and slope are
-  controlled, indicating topographic covariates mask a real positive
-  $\Delta T \to$ retreat rank-order.
+  \item \textbf{Iceland}: univariate $\rho = -0.21$, partial $\rho
+  = -0.24$ after controlling for $\Delta P$ and topography. The
+  classical temperature-driven retreat signal is robust to controls
+  --- Iceland is the clearest temperate-negative-coupling region.
+  \item \textbf{Svalbard}: univariate $\rho = -0.11$ reverses to
+  partial $\rho = +0.24$ once $\Delta P$ is controlled. The
+  univariate negative is a precipitation-mediated signal: within
+  Svalbard, warmer glaciers also experience drier decades, so the
+  direct $\Delta T$ effect once precipitation is held constant is
+  weakly positive.
+  \item \textbf{Central Europe}: univariate $\rho = +0.11$ collapses
+  to partial $\rho = +0.04$ once $\log$ area is controlled, as
+  noted in the main text.
+  \item \textbf{Southern Andes}: univariate $\rho = -0.03$ (n.s.);
+  partial $\rho = -0.13$ (weakly negative, significant). The small
+  residual negative signal is consistent with the agreed Hugonnet
+  $\rho = -0.14$, which further supports the coverage-filter
+  interpretation of the main text.
+  \item \textbf{Low Latitudes}: univariate $\rho = +0.10$, partial
+  $\rho = +0.04$. Precipitation explains some but not all of the
+  tropical positive signal; the ERA5 SEB supplement
+  (\S\ref{sec:seb}) probes humidity and shortwave contributions.
 \end{itemize}
 
 \begin{figure}[h]
@@ -290,21 +344,25 @@ per-glacier specific mass balance \texttt{dmdtda} (m w.e.~yr$^{-1}$,
 DEM differencing, 2000--2020) via RGI-ID join
 (\texttt{glacier\_toolkit/pipelines/run\_sign\_flip\_validation.py}).
 
-In five of six regions with $\geq 20$ matched glaciers the sign of
-$\rho(\Delta T, \cdot)$ agrees between our NDSI area trend and
-Hugonnet mass balance (Supplementary Table~\ref{tab:signflip}). The
-one disagreement is Southern Andes: our NDSI shows $\rho = +0.28$
-while Hugonnet shows $\rho = -0.21$. This is the classical
-``thinning without retreat'' pattern of calving tidewater icefields:
-dynamic ice flow replenishes the terminus so the areal footprint
-stays stable while mass is lost (Willis et al.~2012, among others).
+After the coverage filter, five of six regions agree in sign of
+$\rho(\Delta T, \cdot)$ between our NDSI area trend and Hugonnet mass
+balance (Supplementary Table~\ref{tab:signflip}). The residual
+disagreement is New Zealand ($n = 178$): our NDSI shows
+$\rho = +0.23$ while Hugonnet shows $\rho = -0.05$ (n.s.). NZ has
+the poorest Landsat~5 1985--1990 coverage of any region and the
+largest coverage-filter drop (34\%); we view this disagreement as
+a data-quality residual rather than a physical decoupling, and
+flag it as not load-bearing for the paper's main conclusions.
 
-Crucially, the \emph{positive} tropical coupling ($\rho > 0$ in Low
-Latitudes) is confirmed by Hugonnet mass balance
-($\rho_{\mathrm{Hugonnet}} = +0.154$, $p < 10^{-5}$, $n = 839$) ---
-it is not an NDSI artefact. This supports the paper's claim that
-the regional sign flip reflects physical differences in which SEB
-term dominates, rather than instrument limitations.
+The Southern-Andes sign now \emph{agrees} with Hugonnet (our NDSI
+$\rho = -0.12$, Hugonnet $\rho = -0.14$), superseding the earlier
+disagreement that was driven by pre-filter coverage artefacts.
+
+Crucially, the \emph{positive} tropical coupling in Low Latitudes
+is confirmed and in fact \emph{strengthened} by Hugonnet mass balance
+($\rho_{\mathrm{Hugonnet}} = +0.256$, $p < 10^{-12}$, $n = 748$) ---
+it is not an NDSI artefact but a physical decoupling between local
+warming rank and per-glacier mass-balance response in the tropics.
 
 \begin{table}[h]
 \centering
@@ -313,22 +371,24 @@ term dominates, rather than instrument limitations.
 \toprule
 Region & $n$ & $\rho_\mathrm{ours}$ & $\rho_\mathrm{Hugonnet}$ & $\rho_\mathrm{cross}$ & signs agree? \\
 \midrule
-Central Europe   & 170 & $+0.097$ & $+0.046$ & $+0.154$ & \checkmark \\
-Iceland          & 191 & $-0.099$ & $-0.150$ & $+0.371$ & \checkmark \\
-Low Latitudes    & 839 & $+0.289$ & $+0.154$ & $+0.211$ & \checkmark \\
-New Zealand      & 277 & $-0.002$ & $-0.099$ & $-0.286$ & \checkmark \\
-Scandinavia      & 694 & $+0.142$ & $+0.148$ & $+0.089$ & \checkmark \\
-Southern Andes   & 2931 & $+0.277$ & $-0.213$ & $-0.189$ & $\times$ \\
+Central Europe   &  162 & $+0.341$ & $+0.054$ & $+0.164$ & \checkmark \\
+Iceland          &  191 & $-0.052$ & $-0.150$ & $+0.390$ & \checkmark \\
+Low Latitudes    &  748 & $+0.141$ & $+0.256$ & $+0.151$ & \checkmark \\
+New Zealand      &  178 & $+0.232$ & $-0.054$ & $+0.231$ & $\times$ \\
+Scandinavia      &  694 & $+0.088$ & $+0.148$ & $+0.141$ & \checkmark \\
+Southern Andes   & 2198 & $-0.119$ & $-0.143$ & $+0.140$ & \checkmark \\
 \bottomrule
 \end{tabular}
-\caption{Per-region sign-flip validation. $\rho_\mathrm{ours}$ is the
-cross-glacier Spearman correlation of our NDSI area-trend slope with
-local warming rate; $\rho_\mathrm{Hugonnet}$ is the equivalent using
-Hugonnet~2021 specific mass balance (\texttt{dmdtda}) instead of the
-area slope. $\rho_\mathrm{cross}$ directly compares our NDSI trend to
-\texttt{dmdtda} across matched glaciers (same convention: negative =
-losing). Southern Andes is the only disagreement, reflecting
-calving-terminus thinning invisible to NDSI.
+\caption{Per-region sign-flip validation on the coverage-filtered
+dataset. $\rho_\mathrm{ours}$ is the cross-glacier Spearman
+correlation of our NDSI area-trend slope with local warming rate;
+$\rho_\mathrm{Hugonnet}$ is the equivalent using Hugonnet~2021
+specific mass balance (\texttt{dmdtda}) instead of the area slope.
+$\rho_\mathrm{cross}$ directly compares our NDSI trend to
+\texttt{dmdtda} across matched glaciers (same convention: negative
+= losing). After coverage filtering, the Southern-Andes sign
+\emph{agrees} with Hugonnet (both negative); the residual
+disagreement is New Zealand (small $n$, cloudy residuals).
 \label{tab:signflip}}
 \end{table}
 
@@ -387,44 +447,45 @@ Iceland as baseline), and terminus type (with land as baseline):
 \toprule
 predictor & standardised $\beta$ & $p$ \\
 \midrule
-$\Delta T$ (warming rate, $^\circ$C/decade) & $+0.036$ & $2.2 \times 10^{-1}$ \\
-$\log$ area (km$^2$) & $-0.248$ & $<10^{-100}$ \\
-terminus = land (vs lake baseline) & $-0.127$ & $5.9 \times 10^{-14}$ \\
-terminus = marine (vs lake baseline) & $-0.022$ & $2.0 \times 10^{-1}$ \\
-region = Iceland (vs Caucasus baseline) & $-0.119$ & $3.3 \times 10^{-10}$ \\
-region = Svalbard & $-0.062$ & $5.1 \times 10^{-2}$ \\
-region = Scandinavia & $+0.010$ & $6.6 \times 10^{-1}$ \\
-region = Central Europe & $-0.003$ & $8.8 \times 10^{-1}$ \\
-region = Low Latitudes & $+0.037$ & $3.2 \times 10^{-1}$ \\
-region = Southern Andes & $+0.109$ & $3.4 \times 10^{-2}$ \\
-region = New Zealand & $+0.031$ & $1.7 \times 10^{-1}$ \\
+$\Delta T$ (warming rate, $^\circ$C/decade) & $-0.034$ & $3.6 \times 10^{-1}$ \\
+$\log$ area (km$^2$) & $-0.428$ & $<\!10^{-100}$ \\
+terminus = land (vs lake baseline) & $+0.006$ & $6.7 \times 10^{-1}$ \\
+terminus = marine (vs lake baseline) & $-0.013$ & $3.4 \times 10^{-1}$ \\
+region = Iceland (vs Caucasus baseline) & $-0.077$ & $7.7 \times 10^{-5}$ \\
+region = Svalbard & $+0.007$ & $8.5 \times 10^{-1}$ \\
+region = Scandinavia & $-0.004$ & $8.5 \times 10^{-1}$ \\
+region = Central Europe & $+0.001$ & $9.8 \times 10^{-1}$ \\
+region = Low Latitudes & $-0.029$ & $5.1 \times 10^{-1}$ \\
+region = Southern Andes & $-0.024$ & $6.6 \times 10^{-1}$ \\
+region = New Zealand & $-0.009$ & $6.9 \times 10^{-1}$ \\
 \bottomrule
 \end{tabular}
 \caption{Standardised OLS coefficients from the canonical
-\texttt{glacier-nc-paper} pipeline on the full 8-region snapshot
-($n = 11{,}086$). Response $y$ and continuous predictors were
-z-scored prior to fitting; terminus-type and region dummies remain
-0/1 so their $\beta$s give the mean shift in the standardised
-retreat rate relative to the omitted baseline (Caucasus and Middle
-East for region, lake-terminating for terminus type). The
-$\Delta T$ effect is not significant once region and terminus type
-are controlled for; Iceland and Southern Andes carry the strongest
-region-specific deviations (Iceland more retreat, Southern Andes
-less) at high significance.}
+\texttt{glacier-nc-paper} pipeline on the coverage-filtered
+8-region snapshot ($n = 9{,}168$). Response $y$ and continuous
+predictors were z-scored prior to fitting; terminus-type and region
+dummies remain 0/1 so their $\beta$s give the mean shift in the
+standardised retreat rate relative to the omitted baseline
+(Caucasus and Middle East for region, lake-terminating for terminus
+type). $\log$-area dominates ($\beta = -0.43$, $p < 10^{-100}$);
+larger glaciers lose more km$^2$ per year in absolute terms, as
+expected. The direct $\Delta T$ effect is small and not significant
+once size and region are controlled. Iceland is the only region
+with a significant dummy coefficient: holding size and warming
+constant, Iceland glaciers retreat more negatively than Caucasus
+baseline.}
 \label{tab:multivar}
 \end{table}
 
-$R^2 = 0.056$ (pooled, $n = 11{,}086$). The partial Spearman
+$R^2 = 0.12$ (pooled, $n = 9{,}168$). The partial Spearman
 correlation controlling for $\log$ area, region, and terminus type
-is $\rho_{\mathrm{partial}} = +0.155$ ($p \approx 10^{-60}$): after
-removing between-region and between-terminus variance, the
-within-region rank-coupling between local warming and retreat is
-\emph{weakly positive}. The low marginal $R^2$ reflects the central
-finding of this paper: per-glacier retreat rates are not well
-predicted by a single linear combination of warming, size, terminus
-type, and region. Regional surface-energy-balance regime and
-non-linear calving dynamics carry additional variance that the
-pooled OLS cannot resolve.
+is $\rho_{\mathrm{partial}} = -0.026$ ($p = 1.5 \times 10^{-2}$):
+essentially the same result as the univariate pooled value,
+confirming that once the dominant size effect is accounted for, the
+residual direct $\Delta T$ effect at per-glacier resolution is
+small. $\log$-area explains most of the explained variance; the
+regional dummies capture a smaller but significant component (only
+Iceland clearly separating from baseline).
 
 % ─────────────────────────────────────────────────────────────────────────────
 \section{Limitations and caveats}

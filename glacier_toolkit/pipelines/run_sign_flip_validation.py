@@ -149,7 +149,12 @@ def main():
     if not combined_path.exists() or args.refresh:
         # Build it from per-region CSVs
         frames = []
-        for f in sorted(PAPER_OUT_DIR.glob("global_results_region_*.csv")):
+        region_files = sorted(
+            p
+            for p in PAPER_OUT_DIR.glob("global_results_region_*.csv")
+            if p.stem.split("_")[-1].isdigit()
+        )
+        for f in region_files:
             region_id = int(f.stem.split("_")[-1])
             d = pd.read_csv(f)
             if "region_id" not in d.columns:
