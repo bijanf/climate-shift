@@ -302,6 +302,14 @@ def figure_regional_boxplots(combined_df, filename=None):
     ax_r.set_title("(b) Glacier area trends by region", fontsize=10, pad=6)
     ax_r.tick_params(axis="x", rotation=30, labelsize=7)
     ax_r.grid(True, axis="y", alpha=0.3, lw=0.3)
+    # Clip y-axis to the central 99% across all regions to make box bodies
+    # readable; per-glacier outliers (Iceland Vatnajökull at -103 km²/yr,
+    # Patagonian icefields) would otherwise dominate the panel.
+    all_retreat = valid["retreat_rate_km2_per_year"].values
+    q_lo = float(pd.Series(all_retreat).quantile(0.005))
+    q_hi = float(pd.Series(all_retreat).quantile(0.995))
+    pad = 0.10 * (q_hi - q_lo)
+    ax_r.set_ylim(q_lo - pad, q_hi + pad)
 
     fig.tight_layout()
     return _save_paper_fig(fig, filename or PAPER_OUT_DIR / "fig7_regional_boxplots.pdf")
