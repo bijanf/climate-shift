@@ -9,8 +9,10 @@ glacier_data/
 # Generated outputs (regenerate via pipelines)
 glacier_outputs/
 
-# Generated/intermediate figure exports (regenerate via scripts/make_fig_*.py)
-paper/figures/
+# paper/figures/ is now tracked — it holds the frozen PDFs cited by
+# manuscript_v2.tex and supplementary.tex. The figure builder scripts
+# write intermediate PNGs/PDFs into glacier_outputs/paper/ (gitignored);
+# the curated subset gets copied into paper/figures/ for the submission.
 
 # Bundled artefacts for sharing (not source)
 glaciers/
