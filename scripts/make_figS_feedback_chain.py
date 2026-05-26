@@ -11,6 +11,7 @@ to retreat at the ERA5 footprint, indicating water-vapour /
 cloud feedbacks compete with the albedo feedback over rapidly
 retreating glaciers.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -31,8 +32,13 @@ def hexbin_panel(ax, x, y, xlabel, ylabel, label):
     xlo, xhi = np.quantile(x, [0.01, 0.99])
     ylo, yhi = np.quantile(y, [0.01, 0.99])
     hb = ax.hexbin(
-        x, y, gridsize=60, extent=(xlo, xhi, ylo, yhi),
-        cmap="viridis", mincnt=1, bins="log",
+        x,
+        y,
+        gridsize=60,
+        extent=(xlo, xhi, ylo, yhi),
+        cmap="viridis",
+        mincnt=1,
+        bins="log",
     )
     # OLS line on the inlier set
     inl = (x >= xlo) & (x <= xhi) & (y >= ylo) & (y <= yhi)
@@ -47,7 +53,9 @@ def hexbin_panel(ax, x, y, xlabel, ylabel, label):
     p_text = "<10^{-200}" if p < 1e-200 else f"={p:.1e}"
     ax.set_title(
         f"{label}  $\\rho = {rho:+.2f}$, $p {p_text}$, $n={len(x):,}$",
-        fontsize=10, loc="left", pad=6,
+        fontsize=10,
+        loc="left",
+        pad=6,
     )
     return hb
 
@@ -66,14 +74,16 @@ def main():
     df = df.dropna(subset=[A, SW, T, R])
     print(f"After dropna: {len(df):,}")
 
-    plt.rcParams.update({
-        "font.family": "DejaVu Sans",
-        "font.size": 10,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.edgecolor": "#333",
-        "axes.labelcolor": "#111",
-    })
+    plt.rcParams.update(
+        {
+            "font.family": "DejaVu Sans",
+            "font.size": 10,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.edgecolor": "#333",
+            "axes.labelcolor": "#111",
+        }
+    )
 
     fig, axes = plt.subplots(2, 2, figsize=(10.5, 9.5))
     fig.subplots_adjust(hspace=0.35, wspace=0.32)
@@ -81,7 +91,8 @@ def main():
     # Panel A: warming -> less albedo
     hb1 = hexbin_panel(
         axes[0, 0],
-        df[T].values, df[A].values,
+        df[T].values,
+        df[A].values,
         r"$\Delta T_{\mathrm{ERA5}}$ (\textdegree C / decade)".replace(r"\textdegree", "°"),
         r"$\Delta \alpha$ (per decade)",
         "(a) Warming → less albedo",
@@ -90,7 +101,8 @@ def main():
     # Panel B: less albedo -> more SW absorbed
     hexbin_panel(
         axes[0, 1],
-        df[A].values, df[SW].values,
+        df[A].values,
+        df[SW].values,
         r"$\Delta \alpha$ (per decade)",
         r"$\Delta \mathrm{SW_{net}}$ (J m$^{-2}$ / decade)",
         "(b) Less albedo → more absorbed SW",
@@ -99,7 +111,8 @@ def main():
     # Panel C: warming -> more SW absorbed (closed loop)
     hexbin_panel(
         axes[1, 0],
-        df[T].values, df[SW].values,
+        df[T].values,
+        df[SW].values,
         r"$\Delta T_{\mathrm{ERA5}}$ (\textdegree C / decade)".replace(r"\textdegree", "°"),
         r"$\Delta \mathrm{SW_{net}}$ (J m$^{-2}$ / decade)",
         "(c) Warming → more absorbed SW (chain closed)",
@@ -108,7 +121,8 @@ def main():
     # Panel D: retreat vs SW_net (breakdown)
     hexbin_panel(
         axes[1, 1],
-        df[R].values, df[SW].values,
+        df[R].values,
+        df[SW].values,
         r"retreat rate (km$^2$ / year)",
         r"$\Delta \mathrm{SW_{net}}$ (J m$^{-2}$ / decade)",
         "(d) Retreat does not co-vary with SW (chain breaks)",
@@ -121,8 +135,10 @@ def main():
     cb.ax.tick_params(labelsize=8)
 
     fig.suptitle(
-        "Per-glacier surface-albedo feedback chain (n = {:,})".format(len(df)),
-        y=0.99, fontsize=12, fontweight="bold",
+        f"Per-glacier surface-albedo feedback chain (n = {len(df):,})",
+        y=0.99,
+        fontsize=12,
+        fontweight="bold",
     )
 
     out_pdf = ROOT / "figS_feedback_chain.pdf"

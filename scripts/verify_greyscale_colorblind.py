@@ -14,6 +14,7 @@ designed to satisfy this — this script *confirms* it for the record.
 
 Output: glacier_outputs/paper/colorblind_check/<name>_gray.png  per input.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -22,7 +23,7 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
-OUT  = ROOT / "colorblind_check"
+OUT = ROOT / "colorblind_check"
 OUT.mkdir(exist_ok=True)
 
 INPUTS = [
@@ -50,9 +51,7 @@ def deuteranopia(path: Path, out_path: Path) -> None:
     lin = np.where(arr <= 0.04045, arr / 12.92, ((arr + 0.055) / 1.055) ** 2.4)
     # Brettel 1997 deuteranope projection matrix (sRGB → sRGB)
     M = np.array(
-        [[0.367, 0.861, -0.228],
-         [0.280, 0.673,  0.047],
-         [-0.012, 0.043, 0.969]],
+        [[0.367, 0.861, -0.228], [0.280, 0.673, 0.047], [-0.012, 0.043, 0.969]],
         dtype=np.float32,
     )
     sim = lin @ M.T

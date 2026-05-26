@@ -16,6 +16,7 @@ Run
 ---
     python3 scripts/extract_annual_cru_per_glacier.py
 """
+
 from __future__ import annotations
 
 import sys
@@ -38,9 +39,9 @@ YEAR_START, YEAR_END = 1985, 2024
 def main():
     t0 = time.time()
     print(f"[{time.strftime('%H:%M:%S')}] reading glaciers …")
-    glaciers = pd.read_csv(
-        GLACIERS, usecols=["glac_id", "lat", "lon", "glacier_region"]
-    ).dropna(subset=["lat", "lon", "glac_id"])
+    glaciers = pd.read_csv(GLACIERS, usecols=["glac_id", "lat", "lon", "glacier_region"]).dropna(
+        subset=["lat", "lon", "glac_id"]
+    )
     print(f"  {len(glaciers):,} glaciers with coordinates")
 
     print(f"[{time.strftime('%H:%M:%S')}] opening CRU netcdfs …")
@@ -55,8 +56,8 @@ def main():
     # Pre-compute annual aggregates on the *full grid* (much cheaper than
     # per-cell aggregation): annual mean tmx, annual total pre.
     print(f"[{time.strftime('%H:%M:%S')}] computing annual grids …")
-    tmx_yr = tmx.groupby("time.year").mean("time")        # (year, lat, lon)
-    pre_yr = pre.groupby("time.year").sum("time")         # (year, lat, lon)
+    tmx_yr = tmx.groupby("time.year").mean("time")  # (year, lat, lon)
+    pre_yr = pre.groupby("time.year").sum("time")  # (year, lat, lon)
     print(f"  tmx_yr {tmx_yr.shape}; pre_yr {pre_yr.shape}")
 
     # Snap each glacier to the nearest CRU cell index (vectorised).
@@ -87,11 +88,11 @@ def main():
     # Pull tmx/pre for unique (lat_idx, lon_idx) pairs — vectorised fancy
     # indexing on the year × lat × lon DataArray.
     u_lat_idx = unique_keys // len(grid_lon)
-    u_lon_idx = unique_keys %  len(grid_lon)
+    u_lon_idx = unique_keys % len(grid_lon)
 
     print(f"[{time.strftime('%H:%M:%S')}] gathering per-cell time series …")
-    tmx_vals = tmx_yr.values[:, u_lat_idx, u_lon_idx].T   # (n_cells, n_years)
-    pre_vals = pre_yr.values[:, u_lat_idx, u_lon_idx].T   # (n_cells, n_years)
+    tmx_vals = tmx_yr.values[:, u_lat_idx, u_lon_idx].T  # (n_cells, n_years)
+    pre_vals = pre_yr.values[:, u_lat_idx, u_lon_idx].T  # (n_cells, n_years)
     years = tmx_yr["year"].values
     print(f"  cell × year matrix: {tmx_vals.shape}")
 
@@ -105,7 +106,7 @@ def main():
 
     print(f"[{time.strftime('%H:%M:%S')}] expanding to long form …")
     # Per-glacier values via inverse index
-    g_tmx = tmx_vals[inverse, :]              # (n_glaciers, n_years)
+    g_tmx = tmx_vals[inverse, :]  # (n_glaciers, n_years)
     g_pre = pre_vals[inverse, :]
 
     flat_glac = np.repeat(glac_ids, n_years)
@@ -144,10 +145,14 @@ def main():
     print(f"\nGlaciers with at least one valid climate year: {n_g_with_data:,}")
     print(f"Glaciers requested:                              {n_glaciers:,}")
     print(f"Year range in output:  {out['year'].min()}–{out['year'].max()}")
-    print(f"t_mean_C summary:  min={out['t_mean_C'].min():.1f}, "
-          f"median={out['t_mean_C'].median():.1f}, max={out['t_mean_C'].max():.1f}")
-    print(f"p_mm summary:      min={out['p_mm'].min():.0f}, "
-          f"median={out['p_mm'].median():.0f}, max={out['p_mm'].max():.0f}")
+    print(
+        f"t_mean_C summary:  min={out['t_mean_C'].min():.1f}, "
+        f"median={out['t_mean_C'].median():.1f}, max={out['t_mean_C'].max():.1f}"
+    )
+    print(
+        f"p_mm summary:      min={out['p_mm'].min():.0f}, "
+        f"median={out['p_mm'].median():.0f}, max={out['p_mm'].max():.0f}"
+    )
 
 
 if __name__ == "__main__":
@@ -155,5 +160,6 @@ if __name__ == "__main__":
         main()
     except Exception:
         import traceback
+
         traceback.print_exc()
         sys.exit(1)

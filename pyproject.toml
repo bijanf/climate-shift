@@ -150,6 +150,19 @@ ignore = [
 "tests/*" = ["E402", "F401", "F811"]  # test files allow more flexibility
 "glacier_toolkit/pipelines/*" = ["E402"]  # pipelines do imports inside functions
 "__init__.py" = ["F401"]  # unused imports OK in init files
+# Research/analysis scripts (one-shot manuscript pipelines). These produce
+# the figures and numbers cited in paper/manuscript_v2.tex. Linted, but with
+# a pragmatic ruleset that tolerates research-code idioms.
+"scripts/*" = [
+    "E402",   # matplotlib backend often set before pyplot import
+    "E702",   # one-line semicolons used for compact figure config
+    "B007",   # unused loop control common in (i, j) double iteration
+    "B905",   # zip() without strict — research code, lengths controlled
+    "F841",   # intermediate variables kept for REPL inspection
+    "C416",   # comprehension idiom preserved for clarity in pipelines
+    "RUF046", # int() cast retained for explicit numeric intent
+    "UP031",  # printf-style format strings used in paper-table headers
+]
 
 [tool.ruff.format]
 quote-style = "double"

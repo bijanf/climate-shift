@@ -15,6 +15,7 @@ clean run.
 
 Sibling of wp6_holocene_envelope.py; does not modify it.
 """
+
 from __future__ import annotations
 
 from math import sqrt
@@ -26,9 +27,7 @@ matplotlib.use("pdf")
 
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
-import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 
@@ -81,23 +80,25 @@ WP25_NAME = {
 
 
 def apply_theme() -> None:
-    plt.rcParams.update({
-        "font.family": "sans-serif",
-        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-        "font.size": 6,
-        "axes.labelsize": 7,
-        "axes.titlesize": 7,
-        "xtick.labelsize": 6,
-        "ytick.labelsize": 6,
-        "legend.fontsize": 6,
-        "axes.facecolor": "white",
-        "figure.facecolor": "white",
-        "savefig.facecolor": "white",
-        "savefig.dpi": 300,
-        "savefig.format": "pdf",
-        "pdf.fonttype": 42,
-        "ps.fonttype": 42,
-    })
+    plt.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+            "font.size": 6,
+            "axes.labelsize": 7,
+            "axes.titlesize": 7,
+            "xtick.labelsize": 6,
+            "ytick.labelsize": 6,
+            "legend.fontsize": 6,
+            "axes.facecolor": "white",
+            "figure.facecolor": "white",
+            "savefig.facecolor": "white",
+            "savefig.dpi": 300,
+            "savefig.format": "pdf",
+            "pdf.fonttype": 42,
+            "ps.fonttype": 42,
+        }
+    )
 
 
 def load_mass_lookup() -> dict[str, float]:
@@ -132,26 +133,51 @@ def draw_panel_a(ax, mass_gt: dict[str, float]) -> None:
             # (Greenland / Arctic Canada N+S / Svalbard) stays legible.
             size = 25.0 + 6.5 * sqrt(gt)
             ax.scatter(
-                lon, lat, s=size, c=EXIT_BLUE, marker="o",
-                edgecolors="white", linewidths=0.45, alpha=0.92, zorder=4,
+                lon,
+                lat,
+                s=size,
+                c=EXIT_BLUE,
+                marker="o",
+                edgecolors="white",
+                linewidths=0.45,
+                alpha=0.92,
+                zorder=4,
                 transform=ccrs.PlateCarree(),
             )
         elif status == "Counter-example":
             ax.scatter(
-                lon, lat, s=70, c=ORANGE, marker="D",
-                edgecolors="white", linewidths=0.6, zorder=5,
+                lon,
+                lat,
+                s=70,
+                c=ORANGE,
+                marker="D",
+                edgecolors="white",
+                linewidths=0.6,
+                zorder=5,
                 transform=ccrs.PlateCarree(),
             )
         elif status == "Partial":
             ax.scatter(
-                lon, lat, s=55, c=LIGHT_BLUE, marker="o",
-                edgecolors="white", linewidths=0.4, zorder=4,
+                lon,
+                lat,
+                s=55,
+                c=LIGHT_BLUE,
+                marker="o",
+                edgecolors="white",
+                linewidths=0.4,
+                zorder=4,
                 transform=ccrs.PlateCarree(),
             )
         else:  # Uncertain
             ax.scatter(
-                lon, lat, s=55, c=LIGHT_GREY, marker="o",
-                edgecolors="#888888", linewidths=0.5, zorder=4,
+                lon,
+                lat,
+                s=55,
+                c=LIGHT_GREY,
+                marker="o",
+                edgecolors="#888888",
+                linewidths=0.5,
+                zorder=4,
                 transform=ccrs.PlateCarree(),
             )
 
@@ -161,66 +187,121 @@ def draw_panel_a(ax, mass_gt: dict[str, float]) -> None:
     # for that category (the Exit entry shows the smallest Exit size;
     # the 37 Gt / 1345 Gt entries below span the actual size range).
     status_handles = [
-        Line2D([0], [0], marker="o", color="none",
-               markerfacecolor=EXIT_BLUE, markeredgecolor="white",
-               markeredgewidth=0.45,
-               markersize=sqrt(25.0 + 6.5 * sqrt(37.0)),
-               label="Exit"),
-        Line2D([0], [0], marker="D", color="none",
-               markerfacecolor=ORANGE, markeredgecolor="white",
-               markeredgewidth=0.6, markersize=sqrt(70.0),
-               label="Counter-example"),
-        Line2D([0], [0], marker="o", color="none",
-               markerfacecolor=LIGHT_BLUE, markeredgecolor="white",
-               markeredgewidth=0.4, markersize=sqrt(55.0),
-               label="Partial"),
-        Line2D([0], [0], marker="o", color="none",
-               markerfacecolor=LIGHT_GREY, markeredgecolor="#888888",
-               markeredgewidth=0.5, markersize=sqrt(55.0),
-               label="Uncertain"),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="none",
+            markerfacecolor=EXIT_BLUE,
+            markeredgecolor="white",
+            markeredgewidth=0.45,
+            markersize=sqrt(25.0 + 6.5 * sqrt(37.0)),
+            label="Exit",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="D",
+            color="none",
+            markerfacecolor=ORANGE,
+            markeredgecolor="white",
+            markeredgewidth=0.6,
+            markersize=sqrt(70.0),
+            label="Counter-example",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="none",
+            markerfacecolor=LIGHT_BLUE,
+            markeredgecolor="white",
+            markeredgewidth=0.4,
+            markersize=sqrt(55.0),
+            label="Partial",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="none",
+            markerfacecolor=LIGHT_GREY,
+            markeredgecolor="#888888",
+            markeredgewidth=0.5,
+            markersize=sqrt(55.0),
+            label="Uncertain",
+        ),
     ]
     # Size-key entries appended to the same legend (Exit markers only —
     # area ∝ sqrt(mass)). Two reference dots: smallest (Tropical Andes,
     # 37 Gt) and largest (Alaska, 1345 Gt). scatter(s) is area in pt²;
     # Line2D(markersize) is linear size in pt — so markersize=sqrt(s)
     # gives an exact size match between map markers and legend dots.
-    small_size = 25.0 + 6.5 * sqrt(37.0)      # ≈ 64.5 pt²  → 8.0 pt
-    large_size = 25.0 + 6.5 * sqrt(1345.0)    # ≈ 263.4 pt² → 16.2 pt
+    small_size = 25.0 + 6.5 * sqrt(37.0)  # ≈ 64.5 pt²  → 8.0 pt
+    large_size = 25.0 + 6.5 * sqrt(1345.0)  # ≈ 263.4 pt² → 16.2 pt
     size_handles = [
-        Line2D([0], [0], marker="o", color="none",
-               markerfacecolor=EXIT_BLUE, markeredgecolor="white",
-               markeredgewidth=0.45,
-               markersize=sqrt(small_size),
-               label="37 Gt"),
-        Line2D([0], [0], marker="o", color="none",
-               markerfacecolor=EXIT_BLUE, markeredgecolor="white",
-               markeredgewidth=0.45,
-               markersize=sqrt(large_size),
-               label="1345 Gt"),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="none",
+            markerfacecolor=EXIT_BLUE,
+            markeredgecolor="white",
+            markeredgewidth=0.45,
+            markersize=sqrt(small_size),
+            label="37 Gt",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="none",
+            markerfacecolor=EXIT_BLUE,
+            markeredgecolor="white",
+            markeredgewidth=0.45,
+            markersize=sqrt(large_size),
+            label="1345 Gt",
+        ),
     ]
 
     # Two stacked legends below the map: 4-entry categorical strip on
     # top, 2-entry size-key strip below it with wider handle slots so
     # the 16 pt "1345 Gt" marker doesn't crash into the label.
     leg1 = ax.legend(
-        handles=status_handles, loc="upper center",
-        bbox_to_anchor=(0.5, -0.02), ncol=4,
-        frameon=False, fontsize=6,
-        handlelength=1.0, handletextpad=0.4,
-        labelspacing=0.3, columnspacing=1.6,
+        handles=status_handles,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.02),
+        ncol=4,
+        frameon=False,
+        fontsize=6,
+        handlelength=1.0,
+        handletextpad=0.4,
+        labelspacing=0.3,
+        columnspacing=1.6,
     )
     ax.add_artist(leg1)
     ax.legend(
-        handles=size_handles, loc="upper center",
-        bbox_to_anchor=(0.5, -0.14), ncol=2,
-        frameon=False, fontsize=6,
-        handlelength=3.0, handletextpad=0.6,
-        labelspacing=0.3, columnspacing=2.0,
+        handles=size_handles,
+        loc="upper center",
+        bbox_to_anchor=(0.5, -0.14),
+        ncol=2,
+        frameon=False,
+        fontsize=6,
+        handlelength=3.0,
+        handletextpad=0.6,
+        labelspacing=0.3,
+        columnspacing=2.0,
     )
 
     ax.text(
-        0.0, 1.0, "a", transform=ax.transAxes,
-        ha="left", va="top", fontsize=7, fontweight="bold",
+        0.0,
+        1.0,
+        "a",
+        transform=ax.transAxes,
+        ha="left",
+        va="top",
+        fontsize=7,
+        fontweight="bold",
     )
 
 
@@ -263,8 +344,7 @@ def draw_panel_b(ax) -> None:
     bands.append((cur_status, y_lo - 0.5, y_hi + 0.5))
 
     for status, ymin, ymax in bands:
-        ax.axhspan(ymin, ymax, facecolor=status_colour[status],
-                   alpha=0.13, zorder=0)
+        ax.axhspan(ymin, ymax, facecolor=status_colour[status], alpha=0.13, zorder=0)
 
     # Thin separator lines between status groups
     for status, ymin, ymax in bands[:-1]:
@@ -278,15 +358,20 @@ def draw_panel_b(ax) -> None:
         for ci, val in enumerate(values):
             x = x_centres[ci]
             if val == "yes":
-                ax.scatter(x, y, marker="o", s=80, c=VERMILLION,
-                           edgecolors="none", zorder=3)
+                ax.scatter(x, y, marker="o", s=80, c=VERMILLION, edgecolors="none", zorder=3)
             elif val == "uncertain":
-                ax.scatter(x, y, marker="o", s=80,
-                           facecolors="white", edgecolors=VERMILLION,
-                           linewidths=1.0, zorder=3)
+                ax.scatter(
+                    x,
+                    y,
+                    marker="o",
+                    s=80,
+                    facecolors="white",
+                    edgecolors=VERMILLION,
+                    linewidths=1.0,
+                    zorder=3,
+                )
             else:  # refuted
-                ax.scatter(x, y, marker="x", s=80, c=VERMILLION,
-                           linewidths=1.4, zorder=3)
+                ax.scatter(x, y, marker="x", s=80, c=VERMILLION, linewidths=1.4, zorder=3)
 
     ax.set_yticks(y_positions)
     ax.set_yticklabels([r[0] for r in REGIONS])
@@ -303,21 +388,49 @@ def draw_panel_b(ax) -> None:
 
     # Panel-B marker legend
     handles_b = [
-        Line2D([0], [0], marker="o", color="none",
-               markerfacecolor=VERMILLION, markeredgecolor="none",
-               markersize=7, label="yes"),
-        Line2D([0], [0], marker="o", color="none",
-               markerfacecolor="white", markeredgecolor=VERMILLION,
-               markeredgewidth=1.0, markersize=7, label="uncertain"),
-        Line2D([0], [0], marker="x", color="none",
-               markerfacecolor=VERMILLION, markeredgecolor=VERMILLION,
-               markeredgewidth=1.4, markersize=7, label="refuted"),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="none",
+            markerfacecolor=VERMILLION,
+            markeredgecolor="none",
+            markersize=7,
+            label="yes",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="o",
+            color="none",
+            markerfacecolor="white",
+            markeredgecolor=VERMILLION,
+            markeredgewidth=1.0,
+            markersize=7,
+            label="uncertain",
+        ),
+        Line2D(
+            [0],
+            [0],
+            marker="x",
+            color="none",
+            markerfacecolor=VERMILLION,
+            markeredgecolor=VERMILLION,
+            markeredgewidth=1.4,
+            markersize=7,
+            label="refuted",
+        ),
     ]
     ax.legend(
-        handles=handles_b, loc="upper right",
-        bbox_to_anchor=(1.0, 1.04), ncol=3,
-        frameon=False, fontsize=6,
-        handlelength=1.0, handletextpad=0.3, columnspacing=1.6,
+        handles=handles_b,
+        loc="upper right",
+        bbox_to_anchor=(1.0, 1.04),
+        ncol=3,
+        frameon=False,
+        fontsize=6,
+        handlelength=1.0,
+        handletextpad=0.3,
+        columnspacing=1.6,
     )
 
     # Use figure-relative coordinates so the panel letter is guaranteed
@@ -325,8 +438,13 @@ def draw_panel_b(ax) -> None:
     fig = ax.figure
     pos = ax.get_position()
     fig.text(
-        pos.x0 - 0.02, pos.y1 + 0.005, "b",
-        ha="left", va="bottom", fontsize=8, fontweight="bold",
+        pos.x0 - 0.02,
+        pos.y1 + 0.005,
+        "b",
+        ha="left",
+        va="bottom",
+        fontsize=8,
+        fontweight="bold",
     )
 
 
@@ -360,8 +478,14 @@ def main() -> None:
 
     fig = plt.figure(figsize=(7.09, 5.1))
     gs = fig.add_gridspec(
-        nrows=1, ncols=2, width_ratios=[1.45, 1.0],
-        left=0.02, right=0.985, top=0.95, bottom=0.20, wspace=0.30,
+        nrows=1,
+        ncols=2,
+        width_ratios=[1.45, 1.0],
+        left=0.02,
+        right=0.985,
+        top=0.95,
+        bottom=0.20,
+        wspace=0.30,
     )
     ax_map = fig.add_subplot(gs[0, 0], projection=ccrs.Robinson())
     ax_dots = fig.add_subplot(gs[0, 1])

@@ -25,16 +25,16 @@ Panels
 Run:    python3 scripts/make_fig_resilience_phaseportrait.py
 Output: glacier_outputs/paper/fig_resilience_phaseportrait.{pdf,png}
 """
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
-from matplotlib.colors import LogNorm
-from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
+from matplotlib.lines import Line2D
 from scipy import stats
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
@@ -43,51 +43,53 @@ OUT_PDF = ROOT / "fig_resilience_phaseportrait.pdf"
 OUT_PNG = ROOT / "fig_resilience_phaseportrait.png"
 
 # Wong 2011 palette — colour-blind safe.
-CLASSICAL = "#0072B2"   # blue
-BUFFERED  = "#E69F00"   # orange
-TEXT      = "#111111"
-TEXT_DIM  = "#444444"
-GRID      = "#DDDDDD"
+CLASSICAL = "#0072B2"  # blue
+BUFFERED = "#E69F00"  # orange
+TEXT = "#111111"
+TEXT_DIM = "#444444"
+GRID = "#DDDDDD"
 
 # Region → (display name, regime, marker)
 # All twelve markers are unique so colour-blind readers resolve them.
 REGION_MAP = {
-    "Greenland Periphery":      ("Greenland Periph.",        "classical", "^"),
-    "Arctic Canada South":      ("Arctic Canada S",          "classical", ">"),
-    "Arctic Canada North":      ("Arctic Canada N",          "classical", "v"),
-    "Southern Andes":           ("Southern Andes",           "classical", "<"),
-    "Central Europe":           ("European Alps",            "classical", "*"),
-    "Alaska":                   ("Alaska",                   "classical", "o"),
-    "Svalbard":                 ("Svalbard",                 "classical", "h"),
-    "Central Asia":             ("Central Asia",             "buffered",  "s"),
-    "Low Latitudes":            ("Tropical Andes",           "buffered",  "D"),
-    "Scandinavia":              ("Scandinavia",              "buffered",  "p"),
-    "Caucasus and Middle East": ("Caucasus",                 "buffered",  "P"),
-    "South Asia East":          ("Himalaya",                 "buffered",  "X"),
+    "Greenland Periphery": ("Greenland Periph.", "classical", "^"),
+    "Arctic Canada South": ("Arctic Canada S", "classical", ">"),
+    "Arctic Canada North": ("Arctic Canada N", "classical", "v"),
+    "Southern Andes": ("Southern Andes", "classical", "<"),
+    "Central Europe": ("European Alps", "classical", "*"),
+    "Alaska": ("Alaska", "classical", "o"),
+    "Svalbard": ("Svalbard", "classical", "h"),
+    "Central Asia": ("Central Asia", "buffered", "s"),
+    "Low Latitudes": ("Tropical Andes", "buffered", "D"),
+    "Scandinavia": ("Scandinavia", "buffered", "p"),
+    "Caucasus and Middle East": ("Caucasus", "buffered", "P"),
+    "South Asia East": ("Himalaya", "buffered", "X"),
 }
 
 
 def apply_theme():
-    plt.rcParams.update({
-        "font.family": "sans-serif",
-        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-        "font.size": 8.5,
-        "axes.facecolor": "white",
-        "figure.facecolor": "white",
-        "savefig.facecolor": "white",
-        "text.color": TEXT,
-        "axes.labelcolor": TEXT,
-        "axes.edgecolor": TEXT_DIM,
-        "axes.linewidth": 0.5,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "xtick.color": TEXT_DIM,
-        "ytick.color": TEXT_DIM,
-        "xtick.major.size": 2.5,
-        "ytick.major.size": 2.5,
-        "xtick.major.width": 0.5,
-        "ytick.major.width": 0.5,
-    })
+    plt.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+            "font.size": 8.5,
+            "axes.facecolor": "white",
+            "figure.facecolor": "white",
+            "savefig.facecolor": "white",
+            "text.color": TEXT,
+            "axes.labelcolor": TEXT,
+            "axes.edgecolor": TEXT_DIM,
+            "axes.linewidth": 0.5,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "xtick.color": TEXT_DIM,
+            "ytick.color": TEXT_DIM,
+            "xtick.major.size": 2.5,
+            "ytick.major.size": 2.5,
+            "xtick.major.width": 0.5,
+            "ytick.major.width": 0.5,
+        }
+    )
 
 
 def color_for(regime):
@@ -113,8 +115,15 @@ def ellipse_1sigma(ax, x, y, color):
     angle = np.degrees(np.arctan2(vecs[1, -1], vecs[0, -1]))
     width, height = 2 * np.sqrt(np.maximum(vals, 0))
     e = mpatches.Ellipse(
-        (np.mean(x), np.mean(y)), width=width, height=height, angle=angle,
-        facecolor="none", edgecolor=color, lw=1.2, alpha=0.75, zorder=5,
+        (np.mean(x), np.mean(y)),
+        width=width,
+        height=height,
+        angle=angle,
+        facecolor="none",
+        edgecolor=color,
+        lw=1.2,
+        alpha=0.75,
+        zorder=5,
     )
     ax.add_patch(e)
 
@@ -122,8 +131,9 @@ def ellipse_1sigma(ax, x, y, color):
 def main():
     apply_theme()
     df_all = pd.read_csv(RES)
-    df = df_all[df_all.delta_ar1.notna() & df_all.delta_rho.notna()
-                & df_all.frac_loss.between(-0.1, 1.0)]
+    df = df_all[
+        df_all.delta_ar1.notna() & df_all.delta_rho.notna() & df_all.frac_loss.between(-0.1, 1.0)
+    ]
     print(f"Loaded {len(df):,} glaciers with full resilience metrics")
 
     # ── Layout ────────────────────────────────────────────────────
@@ -132,8 +142,14 @@ def main():
     # with panel a's right-hand axis.
     fig = plt.figure(figsize=(13.0, 5.6), dpi=160)
     outer = fig.add_gridspec(
-        1, 3, width_ratios=[1.0, 1.25, 1.10], wspace=0.90,
-        left=0.055, right=0.83, top=0.95, bottom=0.18,
+        1,
+        3,
+        width_ratios=[1.0, 1.25, 1.10],
+        wspace=0.90,
+        left=0.055,
+        right=0.83,
+        top=0.95,
+        bottom=0.18,
     )
     ax_a = fig.add_subplot(outer[0, 0])
     ax_b = fig.add_subplot(outer[0, 1])
@@ -158,8 +174,7 @@ def main():
     YLIM = (-half, half)
 
     # Light approach-to-tipping quadrant fill
-    ax_a.fill_betweenx([YLIM[0], 0], 0, XLIM[1], color=CLASSICAL,
-                       alpha=0.06, zorder=1)
+    ax_a.fill_betweenx([YLIM[0], 0], 0, XLIM[1], color=CLASSICAL, alpha=0.06, zorder=1)
 
     # Crosshair through origin
     ax_a.axhline(0, color="#888", lw=0.5, zorder=2)
@@ -169,15 +184,25 @@ def main():
     for r, mx, my in centroids:
         name, regime, marker = REGION_MAP[r]
         c = color_for(regime)
-        ax_a.scatter(mx, my, marker=marker, s=180, c=c,
-                     edgecolors="white", linewidths=1.6, zorder=7,
-                     clip_on=False)
+        ax_a.scatter(
+            mx,
+            my,
+            marker=marker,
+            s=180,
+            c=c,
+            edgecolors="white",
+            linewidths=1.6,
+            zorder=7,
+            clip_on=False,
+        )
 
     # Symmetric tick layout, computed so 0 always appears
     tick_step = 0.10 if half > 0.18 else 0.05
-    ticks = np.arange(-np.floor(half / tick_step) * tick_step,
-                      np.floor(half / tick_step) * tick_step + 1e-9,
-                      tick_step)
+    ticks = np.arange(
+        -np.floor(half / tick_step) * tick_step,
+        np.floor(half / tick_step) * tick_step + 1e-9,
+        tick_step,
+    )
     ax_a.set_xlim(*XLIM)
     ax_a.set_ylim(*YLIM)
     ax_a.set_xticks(ticks)
@@ -186,8 +211,16 @@ def main():
     ax_a.set_yticklabels([f"{t:.2f}" for t in ticks], fontsize=7.5)
     ax_a.set_xlabel("ΔAR1   (critical slowing down)", fontsize=9)
     ax_a.set_ylabel("Δρ   (climate decoupling)", fontsize=9)
-    ax_a.text(-0.13, 1.02, "a", transform=ax_a.transAxes,
-              fontsize=12, fontweight="bold", ha="left", va="bottom")
+    ax_a.text(
+        -0.13,
+        1.02,
+        "a",
+        transform=ax_a.transAxes,
+        fontsize=12,
+        fontweight="bold",
+        ha="left",
+        va="bottom",
+    )
 
     # ── Panel (b) forest plot ─────────────────────────────────────
     rows = []
@@ -197,19 +230,30 @@ def main():
             continue
         rho, p = stats.spearmanr(g.delta_ar1, g.frac_loss)
         lo, hi = bootstrap_spearman_ci(g.delta_ar1.values, g.frac_loss.values, seed=42)
-        rows.append(dict(
-            region=r, name=REGION_MAP[r][0], regime=REGION_MAP[r][1],
-            marker=REGION_MAP[r][2], n=len(g), rho=rho, lo=lo, hi=hi, p=p,
-        ))
+        rows.append(
+            dict(
+                region=r,
+                name=REGION_MAP[r][0],
+                regime=REGION_MAP[r][1],
+                marker=REGION_MAP[r][2],
+                n=len(g),
+                rho=rho,
+                lo=lo,
+                hi=hi,
+                p=p,
+            )
+        )
     forest = pd.DataFrame(rows).sort_values("rho").reset_index(drop=True)
 
     y = np.arange(len(forest))
     for yi, row in forest.iterrows():
         c = color_for(row.regime)
-        ax_b.plot([row.lo, row.hi], [yi, yi], color=c, lw=1.0,
-                  alpha=0.6, solid_capstyle="butt", zorder=3)
-        ax_b.scatter(row.rho, yi, marker=row.marker, s=85, c=c,
-                     edgecolors="white", linewidths=0.9, zorder=4)
+        ax_b.plot(
+            [row.lo, row.hi], [yi, yi], color=c, lw=1.0, alpha=0.6, solid_capstyle="butt", zorder=3
+        )
+        ax_b.scatter(
+            row.rho, yi, marker=row.marker, s=85, c=c, edgecolors="white", linewidths=0.9, zorder=4
+        )
 
     ax_b.axvline(0, color="#888", lw=0.5, zorder=2)
     ax_b.set_yticks(y)
@@ -224,15 +268,30 @@ def main():
     for yi, row in forest.iterrows():
         tag = "***" if row.p < 1e-3 else ("**" if row.p < 1e-2 else ("*" if row.p < 0.05 else ""))
         if tag:
-            ax_b.text(1.02, yi, tag,
-                      transform=ax_b.get_yaxis_transform(),
-                      va="center", ha="left", fontsize=8.5, color=TEXT_DIM)
+            ax_b.text(
+                1.02,
+                yi,
+                tag,
+                transform=ax_b.get_yaxis_transform(),
+                va="center",
+                ha="left",
+                fontsize=8.5,
+                color=TEXT_DIM,
+            )
     ax_b.set_xlabel("Spearman(ΔAR1, fractional loss)", fontsize=9)
     ax_b.set_xlim(-0.20, 0.40)
     ax_b.set_xticks([-0.2, -0.1, 0, 0.1, 0.2, 0.3, 0.4])
     ax_b.tick_params(axis="y", length=0, pad=4)
-    ax_b.text(-0.43, 1.02, "b", transform=ax_b.transAxes,
-              fontsize=12, fontweight="bold", ha="left", va="bottom")
+    ax_b.text(
+        -0.43,
+        1.02,
+        "b",
+        transform=ax_b.transAxes,
+        fontsize=12,
+        fontweight="bold",
+        ha="left",
+        va="bottom",
+    )
 
     # ── Panel (c) regime-shift CDF ────────────────────────────────
     # Each region's CDF carries its own marker so the lines are visually
@@ -254,16 +313,35 @@ def main():
         # Sample 6 evenly-spaced points along the CDF for marker placement
         n_marks = 6
         idx_marks = np.linspace(2, len(yrs) - 1, n_marks).astype(int)
-        ax_c.plot(yrs, cdf, color=c, lw=lw, linestyle=ls, alpha=0.85,
-                  marker=marker, markevery=list(idx_marks), markersize=5.5,
-                  markerfacecolor=c, markeredgecolor="white",
-                  markeredgewidth=0.6,
-                  zorder=4 if regime == "classical" else 3)
+        ax_c.plot(
+            yrs,
+            cdf,
+            color=c,
+            lw=lw,
+            linestyle=ls,
+            alpha=0.85,
+            marker=marker,
+            markevery=list(idx_marks),
+            markersize=5.5,
+            markerfacecolor=c,
+            markeredgecolor="white",
+            markeredgewidth=0.6,
+            zorder=4 if regime == "classical" else 3,
+        )
         handles.append(
-            Line2D([0], [0], color=c, lw=lw, linestyle=ls,
-                   marker=marker, markersize=6, markerfacecolor=c,
-                   markeredgecolor="white", markeredgewidth=0.6,
-                   label=name)
+            Line2D(
+                [0],
+                [0],
+                color=c,
+                lw=lw,
+                linestyle=ls,
+                marker=marker,
+                markersize=6,
+                markerfacecolor=c,
+                markeredgecolor="white",
+                markeredgewidth=0.6,
+                label=name,
+            )
         )
 
     ax_c.axvspan(2001, 2003, color="#888", alpha=0.10, zorder=1)
@@ -271,14 +349,27 @@ def main():
     ax_c.set_ylim(0, 1.02)
     ax_c.set_xlabel("Pettitt regime-shift year", fontsize=9)
     ax_c.set_ylabel("cumulative fraction of glaciers", fontsize=9)
-    ax_c.text(-0.12, 1.02, "c", transform=ax_c.transAxes,
-              fontsize=12, fontweight="bold", ha="left", va="bottom")
+    ax_c.text(
+        -0.12,
+        1.02,
+        "c",
+        transform=ax_c.transAxes,
+        fontsize=12,
+        fontweight="bold",
+        ha="left",
+        va="bottom",
+    )
 
     # Legend outside the axes, to the right of panel c, single column.
     leg = ax_c.legend(
-        handles=handles, loc="center left", bbox_to_anchor=(1.04, 0.5),
-        frameon=False, fontsize=7.2, handlelength=2.4,
-        handletextpad=0.6, labelspacing=0.55,
+        handles=handles,
+        loc="center left",
+        bbox_to_anchor=(1.04, 0.5),
+        frameon=False,
+        fontsize=7.2,
+        handlelength=2.4,
+        handletextpad=0.6,
+        labelspacing=0.55,
         labelcolor=TEXT,
     )
 
@@ -287,13 +378,20 @@ def main():
     # possible at the standard text size we use.
     swatch_handles = [
         Line2D([0], [0], color=CLASSICAL, lw=2.6, label="classical-dynamics region"),
-        Line2D([0], [0], color=BUFFERED, lw=2.6, linestyle="--",
-               label="dynamically-buffered region"),
+        Line2D(
+            [0], [0], color=BUFFERED, lw=2.6, linestyle="--", label="dynamically-buffered region"
+        ),
     ]
     fig.legend(
-        handles=swatch_handles, loc="lower left",
-        bbox_to_anchor=(0.055, 0.0), frameon=False, ncol=2,
-        fontsize=9, labelcolor=TEXT, handlelength=2.6, handletextpad=0.6,
+        handles=swatch_handles,
+        loc="lower left",
+        bbox_to_anchor=(0.055, 0.0),
+        frameon=False,
+        ncol=2,
+        fontsize=9,
+        labelcolor=TEXT,
+        handlelength=2.6,
+        handletextpad=0.6,
         columnspacing=2.4,
     )
 

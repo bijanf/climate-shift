@@ -29,6 +29,7 @@ All text in Helvetica 6 pt (axes labels 7 pt) per the Nature-family
 recipe.  Vector PDF, pdf.fonttype = 42.  No in-figure source
 citations or banner text (caption-only narrative).
 """
+
 from __future__ import annotations
 
 import sys
@@ -41,16 +42,12 @@ mpl.use("pdf")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from adjustText import adjust_text
 from matplotlib.gridspec import GridSpec
 from matplotlib.patches import Patch
-from scipy import stats
 
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 sys.path.insert(0, str(ROOT))
 
-from glacier_toolkit.analyze import resilience_mass as rm
-from glacier_toolkit.analyze.resilience import detrend, rolling_ar1
 
 DUAL_CSV = ROOT / "glacier_outputs/paper/regional_dual_metric_csd.csv"
 WP23_CSV = ROOT / "glacier_outputs/paper/wp23_fisher_z_ess_deflated.csv"
@@ -110,32 +107,34 @@ REGION_SHORT = {
 
 
 def apply_theme() -> None:
-    plt.rcParams.update({
-        "font.family": "sans-serif",
-        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-        "font.size": 6,
-        "axes.labelsize": 7,
-        "axes.titlesize": 7,
-        "xtick.labelsize": 6,
-        "ytick.labelsize": 6,
-        "legend.fontsize": 5.5,
-        "figure.dpi": 300,
-        "savefig.dpi": 300,
-        "savefig.format": "pdf",
-        "pdf.fonttype": 42,
-        "ps.fonttype": 42,
-        "axes.facecolor": "white",
-        "figure.facecolor": "white",
-        "savefig.facecolor": "white",
-        "text.color": TEXT,
-        "axes.labelcolor": TEXT,
-        "axes.edgecolor": TEXT_DIM,
-        "axes.linewidth": 0.6,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "xtick.color": TEXT_DIM,
-        "ytick.color": TEXT_DIM,
-    })
+    plt.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+            "font.size": 6,
+            "axes.labelsize": 7,
+            "axes.titlesize": 7,
+            "xtick.labelsize": 6,
+            "ytick.labelsize": 6,
+            "legend.fontsize": 5.5,
+            "figure.dpi": 300,
+            "savefig.dpi": 300,
+            "savefig.format": "pdf",
+            "pdf.fonttype": 42,
+            "ps.fonttype": 42,
+            "axes.facecolor": "white",
+            "figure.facecolor": "white",
+            "savefig.facecolor": "white",
+            "text.color": TEXT,
+            "axes.labelcolor": TEXT,
+            "axes.edgecolor": TEXT_DIM,
+            "axes.linewidth": 0.6,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "xtick.color": TEXT_DIM,
+            "ytick.color": TEXT_DIM,
+        }
+    )
 
 
 def panel_a_scatter(ax, df: pd.DataFrame) -> None:
@@ -152,24 +151,24 @@ def panel_a_scatter(ax, df: pd.DataFrame) -> None:
     # but merge into one combined label ("Arctic Canada N/S") anchored to
     # the North marker so the legend stays uncluttered.
     LABEL_PLACEMENT = {
-        "Low Latitudes":            (+0.028, +0.000, "left",  "center", "Tropical Andes"),
+        "Low Latitudes": (+0.028, +0.000, "left", "center", "Tropical Andes"),
         # Southern Andes: pulled down-left so the label clears the
         # Greenland Per. label, which is at almost the same y (+0.293
         # vs +0.309) with horizontally overlapping x range.
-        "Southern Andes":           (-0.028, -0.035, "right", "center", "Southern Andes"),
-        "Greenland Periphery":      (-0.028, +0.000, "right", "center", "Greenland Per."),
-        "Arctic Canada North":      (-0.028, +0.000, "right", "center", "Arctic Canada N/S"),
-        "Arctic Canada South":      None,  # covered by N's combined label
-        "Caucasus and Middle East": (+0.028, +0.000, "left",  "center", "Caucasus"),
-        "Alaska":                   (+0.028, +0.000, "left",  "center", "Alaska"),
-        "Scandinavia":              (-0.028, +0.000, "right", "center", "Scandinavia"),
+        "Southern Andes": (-0.028, -0.035, "right", "center", "Southern Andes"),
+        "Greenland Periphery": (-0.028, +0.000, "right", "center", "Greenland Per."),
+        "Arctic Canada North": (-0.028, +0.000, "right", "center", "Arctic Canada N/S"),
+        "Arctic Canada South": None,  # covered by N's combined label
+        "Caucasus and Middle East": (+0.028, +0.000, "left", "center", "Caucasus"),
+        "Alaska": (+0.028, +0.000, "left", "center", "Alaska"),
+        "Scandinavia": (-0.028, +0.000, "right", "center", "Scandinavia"),
         # Central Asia / European Alps: widen the vertical split so the
         # two labels each get more breathing room.
-        "Central Asia":             (+0.028, +0.030, "left",  "bottom", "Central Asia"),
-        "Central Europe":           (+0.028, -0.030, "left",  "top",    "European Alps"),
+        "Central Asia": (+0.028, +0.030, "left", "bottom", "Central Asia"),
+        "Central Europe": (+0.028, -0.030, "left", "top", "European Alps"),
         # Svalbard label moved LEFT (was right) to clear European Alps,
         # whose label extends down to the same y-band.
-        "Svalbard":                 (-0.028, +0.000, "right", "center", "Svalbard"),
+        "Svalbard": (-0.028, +0.000, "right", "center", "Svalbard"),
     }
 
     # Arctic Canada N and S are at near-identical positions
@@ -177,32 +176,30 @@ def panel_a_scatter(ax, df: pd.DataFrame) -> None:
     # produces a "two dots, one label" oddity; we collapse them to a
     # single marker at the mean position carrying the combined
     # "Arctic Canada N/S" label.
-    arctic_mask = df["glacier_region"].isin(
-        ["Arctic Canada North", "Arctic Canada South"]
-    )
+    arctic_mask = df["glacier_region"].isin(["Arctic Canada North", "Arctic Canada South"])
     df_main = df[~arctic_mask]
     df_arctic = df[arctic_mask]
     if len(df_arctic) > 0:
-        arctic_row = pd.Series({
-            "glacier_region": "Arctic Canada North",  # use N for placement lookup
-            "area_rho_regional": float(df_arctic["area_rho_regional"].mean()),
-            "mass_tau_regional": float(df_arctic["mass_tau_regional"].mean()),
-            "classification": df_arctic["classification"].iloc[0],
-        })
+        arctic_row = pd.Series(
+            {
+                "glacier_region": "Arctic Canada North",  # use N for placement lookup
+                "area_rho_regional": float(df_arctic["area_rho_regional"].mean()),
+                "mass_tau_regional": float(df_arctic["mass_tau_regional"].mean()),
+                "classification": df_arctic["classification"].iloc[0],
+            }
+        )
         df_main = pd.concat([df_main, arctic_row.to_frame().T], ignore_index=True)
 
     for _, r in df_main.iterrows():
         color = CLASS_COLOR.get(r["classification"], GREY)
         x = float(r["area_rho_regional"])
         y = float(r["mass_tau_regional"])
-        ax.scatter(x, y, s=48, color=color, edgecolor=TEXT,
-                    linewidths=0.6, zorder=3)
+        ax.scatter(x, y, s=48, color=color, edgecolor=TEXT, linewidths=0.6, zorder=3)
         placement = LABEL_PLACEMENT.get(r["glacier_region"])
         if placement is None:
             continue
         dx, dy, ha, va, label = placement
-        ax.text(x + dx, y + dy, label,
-                fontsize=5.5, color=TEXT, ha=ha, va=va, zorder=4)
+        ax.text(x + dx, y + dy, label, fontsize=5.5, color=TEXT, ha=ha, va=va, zorder=4)
 
     ax.set_xlim(-0.32, 0.42)
     ax.set_ylim(-0.55, 0.62)
@@ -225,20 +222,37 @@ def panel_b_concordance(ax, df: pd.DataFrame) -> None:
     n = len(df)
     for i, (_, r) in enumerate(df.iterrows()):
         # Region label (axis-style tick label on the left)
-        ax.text(-0.15, i, REGION_SHORT.get(r["glacier_region"], r["glacier_region"]),
-                ha="right", va="center", fontsize=6, color=TEXT_DIM)
+        ax.text(
+            -0.15,
+            i,
+            REGION_SHORT.get(r["glacier_region"], r["glacier_region"]),
+            ha="right",
+            va="center",
+            fontsize=6,
+            color=TEXT_DIM,
+        )
         # Area sign tile
-        ax.add_patch(plt.Rectangle((0, i - 0.42), 0.9, 0.84,
-                                     color=sign_to_color[r["area_sign"]],
-                                     ec=TEXT, lw=0.6))
+        ax.add_patch(
+            plt.Rectangle(
+                (0, i - 0.42), 0.9, 0.84, color=sign_to_color[r["area_sign"]], ec=TEXT, lw=0.6
+            )
+        )
         # Mass sign tile
-        ax.add_patch(plt.Rectangle((1.0, i - 0.42), 0.9, 0.84,
-                                     color=sign_to_color[r["mass_sign"]],
-                                     ec=TEXT, lw=0.6))
+        ax.add_patch(
+            plt.Rectangle(
+                (1.0, i - 0.42), 0.9, 0.84, color=sign_to_color[r["mass_sign"]], ec=TEXT, lw=0.6
+            )
+        )
         # Agreement: small dot in green (agree) or red (disagree) — no glyph text
-        ax.scatter(2.15, i, s=32,
-                   color=WONG_GREEN if r["agree"] else WONG_VERMILLION,
-                   edgecolor=TEXT, linewidth=0.5, zorder=3)
+        ax.scatter(
+            2.15,
+            i,
+            s=32,
+            color=WONG_GREEN if r["agree"] else WONG_VERMILLION,
+            edgecolor=TEXT,
+            linewidth=0.5,
+            zorder=3,
+        )
 
     ax.set_xlim(-1.5, 2.45)
     ax.set_ylim(-0.7, n - 0.3)
@@ -264,7 +278,9 @@ def panel_c_class_count(ax, df: pd.DataFrame) -> None:
         linewidth=0.6,
     )
     ax.set_xticks(range(len(counts)))
-    ax.set_xticklabels([CLASS_LABEL[c] for c in counts.index], rotation=30, ha="right", fontsize=5.5)
+    ax.set_xticklabels(
+        [CLASS_LABEL[c] for c in counts.index], rotation=30, ha="right", fontsize=5.5
+    )
     ax.set_ylabel("Number of regions")
     ax.set_ylim(0, max(counts.values) + 1.0)
     ax.text(-0.18, 1.04, "c", transform=ax.transAxes, fontsize=10, fontweight="bold", va="top")
@@ -280,8 +296,10 @@ def panel_d_mass_tau_bar(ax, dfw: pd.DataFrame) -> None:
         colors.append(WONG_VERMILLION if tau > 0 else WONG_BLUE)
     # Significance encoded by edge thickness, not text glyphs
     edge_widths = [
-        1.3 if r["p_ar1_surr_mass_tau_one"] < 0.05
-        else 0.8 if r["p_ar1_surr_mass_tau_one"] < 0.10
+        1.3
+        if r["p_ar1_surr_mass_tau_one"] < 0.05
+        else 0.8
+        if r["p_ar1_surr_mass_tau_one"] < 0.10
         else 0.35
         for _, r in dfw.iterrows()
     ]
@@ -304,36 +322,31 @@ def panel_c_window_ratio(ax) -> None:
     # Per-region medians from Methods (R4 round); same values as
     # Supp.\ Tab.\ tau_R.
     tau_R_data = [
-        ("Caucasus",         32),
-        ("Tropical Andes",   59),
-        ("European Alps",    60),
-        ("Scandinavia",      66),
-        ("Southern Andes",   78),
-        ("Svalbard",         87),
-        ("Central Asia",     96),
+        ("Caucasus", 32),
+        ("Tropical Andes", 59),
+        ("European Alps", 60),
+        ("Scandinavia", 66),
+        ("Southern Andes", 78),
+        ("Svalbard", 87),
+        ("Central Asia", 96),
         ("Arctic Canada N", 102),
         ("Arctic Canada S", 119),
-        ("Alaska",          124),
-        ("Greenland Per.",  139),
+        ("Alaska", 124),
+        ("Greenland Per.", 139),
     ]
     tau_R_data.sort(key=lambda x: x[1])
     names = [t[0] for t in tau_R_data]
     vals = [t[1] for t in tau_R_data]
     # Wong: blue for tau_R < 60, orange < 100, vermillion otherwise.
-    colors = [
-        WONG_BLUE if v < 60 else (WONG_ORANGE if v < 100 else WONG_VERMILLION)
-        for v in vals
-    ]
-    ax.barh(range(len(names)), vals, color=colors,
-            edgecolor=TEXT, linewidth=0.5, alpha=0.85)
+    colors = [WONG_BLUE if v < 60 else (WONG_ORANGE if v < 100 else WONG_VERMILLION) for v in vals]
+    ax.barh(range(len(names)), vals, color=colors, edgecolor=TEXT, linewidth=0.5, alpha=0.85)
     ax.set_yticks(range(len(names)))
     ax.set_yticklabels(names, fontsize=6)
     ax.set_xlabel(r"Response time $\tau_R$ (yr)")
     # Reference lines: rolling window w = 10, satellite baseline = 40.
     ax.axvline(10, color=TEXT_DIM, lw=0.5, ls=":")
     ax.axvline(40, color=TEXT_DIM, lw=0.7, ls="--")
-    ax.text(-0.32, 1.04, "c", transform=ax.transAxes,
-            fontsize=10, fontweight="bold", va="top")
+    ax.text(-0.32, 1.04, "c", transform=ax.transAxes, fontsize=10, fontweight="bold", va="top")
 
 
 def panel_d_mass_loss(ax, dfm: pd.DataFrame, dfclass: pd.DataFrame) -> None:
@@ -351,8 +364,7 @@ def panel_d_mass_loss(ax, dfm: pd.DataFrame, dfclass: pd.DataFrame) -> None:
     n = len(dfm)
     y_pos = np.arange(n)
     bar_colors = [CLASS_COLOR.get(c, GREY) for c in dfm["classification"]]
-    ax.barh(y_pos, dfm["cum_smb_m_we"], color=bar_colors,
-            edgecolor=TEXT, linewidth=0.5, alpha=0.9)
+    ax.barh(y_pos, dfm["cum_smb_m_we"], color=bar_colors, edgecolor=TEXT, linewidth=0.5, alpha=0.9)
     ax.set_yticks(y_pos)
     ax.set_yticklabels(
         [REGION_SHORT.get(r, r) for r in dfm["glacier_region"]],
@@ -360,15 +372,21 @@ def panel_d_mass_loss(ax, dfm: pd.DataFrame, dfclass: pd.DataFrame) -> None:
     )
     ax.set_xlabel(r"Cumulative SMB anomaly 1976--2024 (m w.e.)")
     ax.axvline(0, color=TEXT_DIM, lw=0.4)
-    ax.text(-0.32, 1.04, "d", transform=ax.transAxes,
-            fontsize=10, fontweight="bold", va="top")
+    ax.text(-0.32, 1.04, "d", transform=ax.transAxes, fontsize=10, fontweight="bold", va="top")
 
 
 def build_legend(fig) -> None:
-    handles = [Patch(color=CLASS_COLOR[c], label=CLASS_LABEL[c], ec=TEXT, lw=0.4)
-               for c in CLASS_ORDER]
-    fig.legend(handles=handles, loc="lower center", ncol=5,
-                frameon=False, fontsize=6, bbox_to_anchor=(0.5, -0.03))
+    handles = [
+        Patch(color=CLASS_COLOR[c], label=CLASS_LABEL[c], ec=TEXT, lw=0.4) for c in CLASS_ORDER
+    ]
+    fig.legend(
+        handles=handles,
+        loc="lower center",
+        ncol=5,
+        frameon=False,
+        fontsize=6,
+        bbox_to_anchor=(0.5, -0.03),
+    )
 
 
 def main() -> None:
@@ -378,8 +396,9 @@ def main() -> None:
     dfm = pd.read_csv(WP25_CSV)
 
     fig = plt.figure(figsize=(7.09, 5.4))  # 180 mm wide, ~137 mm tall (2x2)
-    gs = GridSpec(2, 2, figure=fig, hspace=0.50, wspace=0.42,
-                  left=0.09, right=0.97, top=0.94, bottom=0.13)
+    gs = GridSpec(
+        2, 2, figure=fig, hspace=0.50, wspace=0.42, left=0.09, right=0.97, top=0.94, bottom=0.13
+    )
 
     ax_a = fig.add_subplot(gs[0, 0])
     ax_b = fig.add_subplot(gs[0, 1])
@@ -408,8 +427,9 @@ def main() -> None:
             txt = t.get_text()
             if len(txt) == 1 and txt in {"a", "b", "c", "d", "e", "f"}:
                 t.remove()
-        ax.text(-0.18, 1.06, letter, transform=ax.transAxes,
-                fontsize=10, fontweight="bold", va="top")
+        ax.text(
+            -0.18, 1.06, letter, transform=ax.transAxes, fontsize=10, fontweight="bold", va="top"
+        )
 
     build_legend(fig)
 

@@ -12,10 +12,11 @@ empirical finding (a "buffered" region can be null on area-CSD while
 positive on mass-CSD, which is the empirical signature of mass-loss-masked
 dynamics under thick debris cover).
 """
+
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable, Optional
 
 import numpy as np
 import pandas as pd
@@ -37,6 +38,7 @@ DEFAULT_MASS_CSV = Path(
 # Loading
 # ─────────────────────────────────────────────────────────────────────
 
+
 def load_mass_balance(path: Path = DEFAULT_MASS_CSV) -> pd.DataFrame:
     """Load the aligned per-glacier annual mass balance long table.
 
@@ -56,6 +58,7 @@ def load_mass_balance(path: Path = DEFAULT_MASS_CSV) -> pd.DataFrame:
 # is therefore the *regional* area-weighted mean SMB time series (one per
 # RGI region), on which we run the same Boers-2021 CSD pipeline.  This
 # parallels Boers's original Greenland-Ice-Sheet-wide application.
+
 
 def regional_mean_smb(
     mass_df: pd.DataFrame,
@@ -107,7 +110,7 @@ def regional_mass_csd(
             yrs, smb, window=window, detrend_method=detrend_method, split_year=split_year
         )
         stats["glacier_region"] = region
-        stats["n_years"] = int(len(smb))
+        stats["n_years"] = len(smb)
         stats["total_area_km2"] = float(g["total_area_km2"].mean())
         stats["n_glaciers"] = int(g["n_glaciers"].max())
         rows.append(stats)
@@ -138,6 +141,7 @@ def per_glacier_series(
 # ─────────────────────────────────────────────────────────────────────
 # Per-glacier CSD on mass balance
 # ─────────────────────────────────────────────────────────────────────
+
 
 def mass_csd_per_glacier(
     years: np.ndarray,
@@ -170,9 +174,9 @@ def mass_csd_per_glacier(
         "kendall_tau_ar1": tau,
         "kendall_p_ar1": p,
         "delta_ar1": two.delta_ar1,
-        "delta_var_log": np.log(two.var_late / two.var_early) if (
-            np.isfinite(two.var_late) and np.isfinite(two.var_early) and two.var_early > 0
-        ) else np.nan,
+        "delta_var_log": np.log(two.var_late / two.var_early)
+        if (np.isfinite(two.var_late) and np.isfinite(two.var_early) and two.var_early > 0)
+        else np.nan,
         "ar1_early": two.ar1_early,
         "ar1_late": two.ar1_late,
         "n_years": int(np.isfinite(smb).sum()),
@@ -194,9 +198,7 @@ def mass_csd_all_glaciers(
     one-row-per-glacier DataFrame matching the schema of the existing
     area-CSD per-glacier outputs (so the two can be merged on glac_id).
     """
-    series = per_glacier_series(
-        mass_df, year_min=year_min, year_max=year_max, min_years=min_years
-    )
+    series = per_glacier_series(mass_df, year_min=year_min, year_max=year_max, min_years=min_years)
     rows: list[dict] = []
     for gid, (yrs, smb, region) in series.items():
         stats = mass_csd_per_glacier(
@@ -211,6 +213,7 @@ def mass_csd_all_glaciers(
 # ─────────────────────────────────────────────────────────────────────
 # Empirical-null AR(1) surrogate calibration
 # ─────────────────────────────────────────────────────────────────────
+
 
 def ar1_surrogate(
     n: int,
@@ -231,6 +234,7 @@ def ar1_surrogate(
 # ─────────────────────────────────────────────────────────────────────
 # Noise-generator helpers (used by WP19 pipeline-floor diagnostic)
 # ─────────────────────────────────────────────────────────────────────
+
 
 def _gen_iid_gaussian(n: int, rng: np.random.Generator) -> np.ndarray:
     """Length-``n`` iid Gaussian draw (mean 0, σ=1)."""
@@ -281,9 +285,7 @@ def _detrend_extended(series: np.ndarray, kind: str) -> np.ndarray:
         mask = np.isfinite(x)
         if mask.sum() < 5:
             return np.full_like(x, np.nan)
-        smooth = lowess(
-            x[mask], t[mask], frac=0.4, return_sorted=False, it=0
-        )
+        smooth = lowess(x[mask], t[mask], frac=0.4, return_sorted=False, it=0)
         out = np.full_like(x, np.nan)
         out[mask] = x[mask] - smooth
         return out
@@ -298,9 +300,9 @@ def empirical_null_fp_rate(
     detrend_method: str = "poly2",
     alpha: float = 0.05,
     seed: int = 7,
-    noise_generator: Optional[Callable[[int, np.random.Generator], np.ndarray]] = None,
-    detrend_kind: Optional[str] = None,
-    window_length: Optional[int] = None,
+    noise_generator: Callable[[int, np.random.Generator], np.ndarray] | None = None,
+    detrend_kind: str | None = None,
+    window_length: int | None = None,
 ) -> float:
     """Fraction of surrogates that emit a positive Kendall-τ on rolling AR1
     at p<``alpha`` — i.e., the empirical-null false-positive rate.

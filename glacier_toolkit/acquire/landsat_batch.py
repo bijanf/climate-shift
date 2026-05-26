@@ -41,7 +41,6 @@ from .landsat import (
     _get_ee,
 )
 
-
 # Per-batch wall-clock cap on GEE getInfo() calls.  Without this, Google
 # can silently drop the connection and Python blocks on the dead socket
 # forever (we hit this on Alaska and Greenland — multi-hour hangs).

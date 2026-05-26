@@ -47,6 +47,7 @@ Output
 ------
     glacier_outputs/paper/regional_dualmetric_discordance.csv
 """
+
 from __future__ import annotations
 
 import sys
@@ -138,10 +139,14 @@ def main() -> int:
 
     # Print table to stdout.
     with pd.option_context(
-        "display.max_rows", None,
-        "display.max_columns", None,
-        "display.width", 200,
-        "display.float_format", lambda v: f"{v:8.4f}",
+        "display.max_rows",
+        None,
+        "display.max_columns",
+        None,
+        "display.width",
+        200,
+        "display.float_format",
+        lambda v: f"{v:8.4f}",
     ):
         print(out.to_string(index=False))
     print()

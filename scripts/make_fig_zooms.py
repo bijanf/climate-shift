@@ -13,6 +13,7 @@ Output:
     glacier_outputs/paper/fig_zooms_alps_tibet.pdf
     glacier_outputs/paper/fig_zooms_alps_tibet.png
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -48,6 +49,7 @@ class ArcGISTopoTiles(GoogleTiles):
             f"World_Terrain_Base/MapServer/tile/{z}/{y}/{x}"
         )
 
+
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 
 # Matches make_fig_hero palette so the two figures are visually consistent
@@ -74,8 +76,7 @@ RETREAT_CMAP = mcolors.LinearSegmentedColormap.from_list(
 
 # (label, lon_min, lon_max, lat_min, lat_max)
 ALPS = ("European Alps", 5.0, 15.0, 43.6, 47.6)
-HMA = ("High Mountain Asia (Pamir, Karakoram, Tibet, Himalaya)",
-       65.0, 105.0, 26.0, 44.0)
+HMA = ("High Mountain Asia (Pamir, Karakoram, Tibet, Himalaya)", 65.0, 105.0, 26.0, 44.0)
 
 
 def apply_theme():
@@ -101,14 +102,13 @@ def load_glaciers() -> pd.DataFrame:
     base = df["ice_area_1990"].clip(lower=0.01)
     direct = 1.0 - df["ice_area_2024"] / base
     fallback = (-df["retreat_rate_km2_per_year"] * 34) / base
-    df["cumulative_frac_loss"] = direct.where(
-        df["ice_area_2024"].notna(), fallback
-    ).clip(lower=-0.10, upper=1.20)
+    df["cumulative_frac_loss"] = direct.where(df["ice_area_2024"].notna(), fallback).clip(
+        lower=-0.10, upper=1.20
+    )
     return df
 
 
-def panel(fig, gs_slot, df, region_def, panel_letter, norm, cmap,
-          size_scale, size_clip, zoom):
+def panel(fig, gs_slot, df, region_def, panel_letter, norm, cmap, size_scale, size_clip, zoom):
     label, lon_min, lon_max, lat_min, lat_max = region_def
     ax = fig.add_subplot(gs_slot, projection=ccrs.PlateCarree())
     ax.set_extent([lon_min, lon_max, lat_min, lat_max], crs=ccrs.PlateCarree())
@@ -123,8 +123,7 @@ def panel(fig, gs_slot, df, region_def, panel_letter, norm, cmap,
         relief = ArcGISReliefTiles(desired_tile_form="RGB", cache=True)
         ax.add_image(relief, zoom, regrid_shape=2400, interpolation="bilinear")
         topo = ArcGISTopoTiles(desired_tile_form="RGBA", cache=True)
-        ax.add_image(topo, zoom, regrid_shape=2400, alpha=0.40,
-                     interpolation="bilinear")
+        ax.add_image(topo, zoom, regrid_shape=2400, alpha=0.40, interpolation="bilinear")
     except Exception as exc:
         print(f"    relief tiles unavailable ({exc}); using flat land fill")
         ax.add_feature(cfeature.LAND, facecolor=LAND, edgecolor="none", zorder=1)
@@ -132,10 +131,8 @@ def panel(fig, gs_slot, df, region_def, panel_letter, norm, cmap,
     # Mask out water bodies (ocean + inland lakes + rivers) with a flat
     # white fill so only land topography is visible.
     ax.add_feature(cfeature.OCEAN, facecolor=BG, edgecolor="none", zorder=2)
-    ax.add_feature(cfeature.LAKES.with_scale("50m"), facecolor=BG,
-                   edgecolor="none", zorder=2)
-    ax.add_feature(cfeature.RIVERS.with_scale("50m"), edgecolor="none",
-                   facecolor="none", zorder=2)
+    ax.add_feature(cfeature.LAKES.with_scale("50m"), facecolor=BG, edgecolor="none", zorder=2)
+    ax.add_feature(cfeature.RIVERS.with_scale("50m"), edgecolor="none", facecolor="none", zorder=2)
 
     # Coastlines + country borders overlaid on the relief
     ax.add_feature(
@@ -218,8 +215,9 @@ def main():
     )
 
     # HMA panel ~40°×18° at zoom 5 (~20 km per pixel)
-    _, sc_hma = panel(fig, gs[0, 0], df, HMA, "", norm, RETREAT_CMAP,
-                      size_scale=2.6, size_clip=(5, 42), zoom=5)
+    _, sc_hma = panel(
+        fig, gs[0, 0], df, HMA, "", norm, RETREAT_CMAP, size_scale=2.6, size_clip=(5, 42), zoom=5
+    )
 
     # Horizontal colorbar below the panel
     cb_ax = fig.add_axes([0.18, 0.075, 0.66, 0.028])
@@ -229,7 +227,7 @@ def main():
     cb.ax.tick_params(labelsize=7.5, colors=TEXT_MUTED, length=2)
     ticks = [0.0, 0.10, 0.20, 0.30, 0.40, 0.50]
     cb.set_ticks(ticks)
-    cb.set_ticklabels([f"{t*100:.0f}%" for t in ticks])
+    cb.set_ticklabels([f"{t * 100:.0f}%" for t in ticks])
     cb.set_label(
         "Cumulative 1990–2024 area loss (% of 1990 area; arrow indicates > 50%)",
         fontsize=8,
@@ -243,7 +241,9 @@ def main():
     fig.savefig(out_png, bbox_inches="tight", dpi=300, facecolor=BG)
     print(f"Saved: {out_pdf}")
     print(f"Saved: {out_png}")
-    print(f"Alps glaciers in extent:        {df.query('5<=lon<=15 and 43.6<=lat<=47.6').shape[0]:,}")
+    print(
+        f"Alps glaciers in extent:        {df.query('5<=lon<=15 and 43.6<=lat<=47.6').shape[0]:,}"
+    )
     print(f"HMA glaciers in extent:         {df.query('65<=lon<=105 and 26<=lat<=44').shape[0]:,}")
 
 

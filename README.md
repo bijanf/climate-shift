@@ -1,6 +1,6 @@
 # climate-shift
 
-> Global climate change visualization toolkit — European temperature shifts and worldwide glacier retreat from satellite imagery. Working toward a [Nature Communications](PAPER.md) submission on per-glacier climate coupling.
+> Reference implementation and reproducibility codebase for **"Holocene departure of mountain-glacier regions and the failure of satellite area-AR1 as a critical-slowing-down indicator"** (Fallah, in submission to *Nature Communications*). Manuscript: [`paper/manuscript_v2.pdf`](paper/manuscript_v2.pdf).
 
 [![CI](https://github.com/bijanf/climate-shift/actions/workflows/ci.yml/badge.svg)](https://github.com/bijanf/climate-shift/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/bijanf/climate-shift/actions/workflows/codeql.yml/badge.svg)](https://github.com/bijanf/climate-shift/actions/workflows/codeql.yml)
@@ -8,7 +8,7 @@
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Code style: ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](https://github.com/pre-commit/pre-commit)
-[![Tests](https://img.shields.io/badge/tests-156%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/tests-200%20passing-brightgreen)](tests/)
 
 <p align="center">
   <img src="docs/images/paper_fig2_terminus_dichotomy.png" alt="Climate-glacier coupling depends on terminus type" width="900"/>
@@ -33,32 +33,13 @@
 
 ## What this is
 
-Two complementary projects in one repository, both built for climate scientists who want to communicate the climate crisis with rigorous data and stunning visuals:
+This repository contains everything needed to reproduce the figures, tables, and statistical claims in `paper/manuscript_v2.pdf`:
 
-### 1. European climate shift analysis (legacy scripts)
-
-Statistical analysis of how European temperatures have changed between the 1930-1959 baseline and the 1995-2024 modern period, using:
-
-- **NOAA GHCN-Daily** weather station records (`plot_climate_shift.py`)
-- **CRU TS v4.09** and **E-OBS v32** gridded climate datasets (`plot_climate_maps.py`)
-
-Produces 45+ Instagram-ready visualizations: hero KDE plots, regional warming maps (Alps, Berlin, Paris, Madrid, Rome, Vienna), extreme heat day maps, and station-level analyses.
-
-### 2. Global glacier retreat monitoring toolkit (`glacier_toolkit/`)
-
-A complete Python package for analyzing the retreat of any glacier on Earth from satellite imagery. Inspired by the *Chasing Ice* and *Chasing Time* documentaries.
-
-**One command:**
-```bash
-glacier-analyze --name aletsch
-```
-**You get:**
-- 40 years of cloud-masked Landsat NDSI composites (cached)
-- Glacier area time series with bootstrap 95% CIs
-- Mann-Kendall trend significance test
-- Four Instagram-ready slides (Ghost Ice, comparison, time series, methodology)
-- Auto-generated Instagram caption with hashtags
-- Publication-quality CSV and JSON outputs
+- **`glacier_toolkit/`** — Python package implementing the per-glacier and per-region satellite analysis pipeline (NDSI/NDWI classification, area time series, bootstrap CIs, Mann-Kendall, multivariate controls, partial Spearman, AR1/CSD diagnostics, surrogate testing).
+- **`scripts/`** — 80+ one-shot analysis pipelines (`wp*.py`) and figure builders (`make_fig_*.py`) that run on top of the toolkit and produce the manuscript's five main figures plus all supplementary panels.
+- **`tests/`** — 200 pytest tests covering the analysis modules and the coverage-filter refit pipeline.
+- **`paper/`** — manuscript v2 (`manuscript_v2.tex` + `manuscript_v2.pdf`) and shared bibliography (`references.bib`).
+- **Legacy European climate-shift scripts** (`plot_climate_shift.py`, `plot_climate_maps.py`) remain in the repo root for backwards compatibility with the original 2024–2025 GHCN/CRU/E-OBS visualisation work that seeded this codebase.
 
 ---
 
@@ -140,6 +121,42 @@ See [docs/QUICKSTART.md](docs/QUICKSTART.md) for the full walkthrough.
 
 ---
 
+## Reproducing the paper
+
+Each main-text figure in `paper/manuscript_v2.pdf` is produced by a single, idempotent script under `scripts/`. To regenerate everything:
+
+```bash
+# 1. Run the analysis pipelines (writes per-region CSVs under glacier_outputs/paper/)
+python scripts/wp25_per_region_mass_loss.py
+python scripts/wp7_committed_loss.py
+python scripts/wp8_dual_metric_csd.py
+python scripts/wp6_holocene_envelope.py
+
+# 2. Build the figures from those CSVs (writes PDFs under glacier_outputs/paper/)
+python scripts/make_fig1_global_hero.py
+python scripts/make_fig_hero_resilience.py
+python scripts/make_fig_resilience_phaseportrait.py
+python scripts/make_fig_committed_cone.py
+python scripts/make_fig_holocene_departure.py
+
+# 3. Compile the manuscript
+cd paper && pdflatex manuscript_v2.tex && bibtex manuscript_v2 && pdflatex manuscript_v2.tex && pdflatex manuscript_v2.tex
+```
+
+| Figure | Caption topic | Script |
+|--------|---------------|--------|
+| Fig. 1 | Glacier response time vs. satellite record length (global hero) | [`scripts/make_fig1_global_hero.py`](scripts/make_fig1_global_hero.py) |
+| Fig. 2 | Per-glacier area-AR1 indicator map, 1985–2024 | [`scripts/make_fig_hero_resilience.py`](scripts/make_fig_hero_resilience.py) |
+| Fig. 3 | Regional rolling-AR1 indicator geography | [`scripts/make_fig_resilience_phaseportrait.py`](scripts/make_fig_resilience_phaseportrait.py) |
+| Fig. 4 | Committed cryospheric loss, per-region fan charts | [`scripts/make_fig_committed_cone.py`](scripts/make_fig_committed_cone.py) |
+| Fig. 5 | Holocene departure of mountain-glacier regions | [`scripts/make_fig_holocene_departure.py`](scripts/make_fig_holocene_departure.py) |
+
+Supplementary figures (Pettitt sensitivity, ARFIMA/threshold-AR surrogates, per-region τ_R, Hugonnet 2021 wall-to-wall validation, permutation null, etc.) are produced by the `scripts/wp*.py` and `scripts/make_fig_*.py` files with matching names — see `paper/manuscript_v2.tex` `\includegraphics` paths for the full mapping.
+
+Raw inputs (Landsat NDSI tiles, GLIMS outlines, Hugonnet 2021 mass-balance) are not redistributed in this repository; the `glacier_toolkit/acquire/` modules download them from the original providers (USGS Earth Engine, NSIDC, etc.) into a local cache directory.
+
+---
+
 ## Example output
 
 After running `glacier-analyze --name columbia`, you get:
@@ -152,82 +169,18 @@ After running `glacier-analyze --name columbia`, you get:
 
 Plus a `columbia_caption.txt` with an auto-generated Instagram caption + hashtags, ready to post.
 
-### Phase 2 (in progress): scaling to thousands of glaciers for Nature Communications
+### Headline results (manuscript v2)
 
-The toolkit now supports **server-side GEE batch processing** that scales the
-climate-glacier coupling analysis to thousands of glaciers per region.
+| Quantity | Value | Section |
+|---|---|---|
+| Mountain-glacier regions analysed | 12 (RGI) | §1 |
+| Regions in Holocene-departure "Exit" status | 6 (Alaska, Arctic Canada N/S, Greenland Periphery, Svalbard, Tropical Andes) | §3.4 / Fig. 5 |
+| Share of global non-icesheet glacier mass in those 6 regions | > 60% | §3.4 |
+| Per-region cumulative mass loss 1976–2024 (Alaska, max) | **−1,345 Gt** | Fig. 5 |
+| Per-region cumulative mass loss 1976–2024 (Caucasus, min) | −0.7 Gt | Fig. 5 |
+| Tests in CI | 200 across 17 files | `tests/` |
 
-**Latest preview** (Iceland + Scandinavia + New Zealand, n = 1,367 glaciers,
-top-1000 per region where available):
-
-| Metric | Value |
-|---|---|
-| Pooled cross-region Spearman ρ | **−0.522** (p = 1.9 × 10⁻⁹⁶) |
-| Hugonnet 2021 validation Spearman ρ | **+0.224** (p = 9.8 × 10⁻¹⁵, n = 1,162) |
-| RGI match rate | 86% |
-| Multi-variate R² (size/region/terminus) | 0.118 |
-| Partial Spearman ρ (after controls) | +0.110 (p = 4.7 × 10⁻⁵) |
-
-Originally designed as a proof of concept on **500 glaciers across 5 regions**:
-
-| Region | n | Spearman ρ | p-value |
-|---|---|---|---|
-| Central Europe | 100 | −0.222 | **0.026** |
-| Iceland | 100 | −0.119 | 0.24 |
-| Scandinavia | 100 | +0.062 | 0.54 |
-| Low Latitudes | 100 | **+0.684** | **<10⁻¹⁴** |
-| Southern Andes | 100 | **+0.322** | **0.001** |
-| **Combined cross-region** | **500** | **−0.244** | **<10⁻⁷** |
-
-**Phase 2 finding**: Across the global warming gradient, faster-warming areas have
-faster-retreating glaciers (n=500, ρ=−0.24, p<10⁻⁷). But the relationship varies
-dramatically by climate regime — strongest in temperate alpine zones, absent in cold
-maritime zones, and reversed in tropical/SH maritime zones where humidity dominates.
-
-<p align="center">
-  <img src="docs/images/paper_fig5_per_region.png" alt="Per-region scatter grid" width="850"/>
-</p>
-
-<p align="center">
-  <em>Climate-glacier coupling varies dramatically by region. The within-region
-  signal is weak or even reversed for tropical and SH maritime glaciers.</em>
-</p>
-
-See [PAPER.md](PAPER.md) for the full Nature Geoscience roadmap.
-
-### Phase 1 finding: terminus type controls climate-glacier coupling
-
-When we apply a unified satellite-climate analysis to 18 hand-curated case-study
-glaciers across 12 regions (1985–2024), the relationship between local warming rate
-and glacier retreat depends critically on glacier terminus type:
-
-| Subset | n | Spearman ρ | p-value | Interpretation |
-|---|---|---|---|---|
-| **All glaciers** | 18 | −0.40 | 0.10 | Calving outliers obscure signal |
-| **Land-terminating** | 13 | **−0.85** | **0.0002** | Strong climate control ⭐ |
-| **Marine/lake calving** | 5 | +0.40 | 0.50 | No correlation — dynamic instability dominates |
-
-**Statistically significant per-glacier climate sensitivities (p < 0.05):**
-
-| Glacier | Region | Sensitivity (km²/°C) | p-value |
-|---|---|---|---|
-| **Aletsch** | Alps Switzerland | −6.23 | 0.005 |
-| **Pasterze** | Alps Austria | −2.27 | 0.007 |
-| **Franz Josef** | New Zealand | **−5.48** | **0.001** |
-| **Breiðamerkurjökull** | Iceland | −229.06 | 0.033 |
-
-See [PAPER.md](PAPER.md) for the full paper roadmap and methodology.
-
-### Validation case: Columbia Glacier, Alaska
-
-| Metric | Value |
-|---|---|
-| Area in 1986 | 4,182 km² |
-| Area in 2024 | 1,223 km² |
-| Total change | **−2,959 km² (−70.8%)** |
-| Linear trend | −81.5 km²/year |
-| R² | 0.818 |
-| Mann-Kendall | decreasing (p < 0.001) |
+See `paper/manuscript_v2.pdf` for the full methodology, confidence intervals, and discussion.
 
 ---
 
@@ -337,21 +290,32 @@ climate-shift/
 │   ├── config.py           # Glacier registry, theme, constants
 │   ├── style.py            # Dark-theme matplotlib helpers
 │   ├── acquire/            # Satellite & boundary data acquisition
-│   ├── analyze/            # NDSI/NDWI classification, statistics
+│   ├── analyze/            # NDSI/NDWI classification, AR1/CSD, statistics
 │   ├── visualize/          # Instagram-ready slides
 │   ├── glof/               # GLOF risk assessment
-│   └── pipelines/          # CLI entry points
+│   └── pipelines/          # CLI entry points + coverage-filter refit
 │
-├── tests/                  # 90 pytest tests, no network required
+├── scripts/                # Manuscript-v2 analysis pipelines + figure builders
+│   ├── wp4_*.py – wp26_*.py    # WPN analysis stages (Pettitt, surrogates, ...)
+│   ├── make_fig1_*.py          # Figure 1
+│   ├── make_fig_hero_*.py      # Figures 2–3
+│   ├── make_fig_committed_*.py # Figure 4
+│   └── make_fig_holocene_*.py  # Figure 5
+│
+├── paper/                  # Submission-ready manuscript
+│   ├── manuscript_v2.tex   # LaTeX source
+│   ├── manuscript_v2.pdf   # Compiled PDF
+│   └── references.bib      # Shared bibliography
+│
+├── tests/                  # 200 pytest tests across 17 files, no network required
 ├── docs/                   # ARCHITECTURE.md, QUICKSTART.md, images/
-├── .github/                # CI workflows, issue templates, PR template
+├── .github/                # CI workflows (ci, codeql, docs), templates
 │
 ├── plot_climate_shift.py   # Legacy: GHCN station temperature analysis
 ├── plot_climate_maps.py    # Legacy: CRU TS / E-OBS gridded maps
-├── instagram_captions.txt  # Captions for the European climate slides
 │
-├── pyproject.toml          # Modern Python packaging
-├── .pre-commit-config.yaml # Auto-format on commit
+├── pyproject.toml          # Project metadata, ruff, mypy, pytest, coverage
+├── .pre-commit-config.yaml # ruff, ruff-format, mypy, file hygiene
 ├── .editorconfig           # Cross-editor consistency
 ├── LICENSE                 # MIT
 ├── CONTRIBUTING.md
@@ -374,15 +338,15 @@ pip install -e ".[geo,gee,dev]"
 pre-commit install
 
 # Run tests
-pytest tests/                                    # 90 tests, ~7 seconds
-pytest tests/ --cov=glacier_toolkit              # with coverage
-pytest tests/test_glof.py -v                     # one file
-pytest -k "test_high_risk_lake" -v               # one test by name
+pytest tests/                                                 # 200 tests, ~10 seconds
+pytest tests/ --cov=glacier_toolkit                           # with coverage
+pytest tests/test_glof.py -v                                  # one file
+pytest -k "test_high_risk_lake" -v                            # one test by name
 
 # Lint and format
-ruff check glacier_toolkit/ tests/               # check
-ruff check --fix glacier_toolkit/ tests/         # auto-fix
-ruff format glacier_toolkit/ tests/              # format
+ruff check glacier_toolkit/ scripts/ tests/                   # check
+ruff check --fix glacier_toolkit/ scripts/ tests/             # auto-fix
+ruff format glacier_toolkit/ scripts/ tests/                  # format
 
 # Type check (informational)
 mypy glacier_toolkit/
@@ -408,19 +372,29 @@ CI runs on Python 3.10, 3.11, and 3.12 on every push and PR. See [.github/workfl
 
 ## Citation
 
-If you use this toolkit in research, please cite:
+If you use this codebase or its derived results, please cite both the manuscript and the software:
 
 ```bibtex
+@article{fallah_holocene_2026,
+  author  = {Fallah, Bijan},
+  title   = {Holocene departure of mountain-glacier regions and the failure
+             of satellite area-AR1 as a critical-slowing-down indicator},
+  journal = {Nature Communications},
+  year    = {2026},
+  note    = {Manuscript in submission; preprint available on request}
+}
+
 @software{climate_shift_toolkit_2026,
-  author       = {Bijan Fallah},
-  title        = {climate-shift: Global glacier retreat monitoring toolkit},
-  year         = 2026,
-  url          = {https://github.com/bijanf/climate-shift},
-  version      = {0.1.0}
+  author  = {Fallah, Bijan},
+  title   = {climate-shift: Reproducibility codebase for the Holocene-departure
+             glacier-mass-loss analysis},
+  year    = {2026},
+  url     = {https://github.com/bijanf/climate-shift},
+  version = {0.1.0}
 }
 ```
 
-And the underlying datasets per their individual citations above.
+And the underlying datasets per their individual citations above (Landsat, GLIMS, Copernicus DEM, Hugonnet 2021, Dussaillant 2025, CRU TS, ERA5-Land).
 
 ---
 

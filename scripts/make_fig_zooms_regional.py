@@ -10,6 +10,7 @@ Output:
     glacier_outputs/paper/fig_zooms_regional.pdf
     glacier_outputs/paper/fig_zooms_regional.png
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -66,12 +67,12 @@ class ArcGISTopoTiles(GoogleTiles):
 
 # (label, lon_min, lon_max, lat_min, lat_max, tile-zoom, marker scale, clip)
 REGIONS = [
-    ("Alaska",                  -163, -130,  56,  68,  4, 2.6, (5, 38)),
-    ("Greenland Periphery",      -56,  -10,  59,  84,  4, 2.2, (4, 30)),
-    ("Arctic Canada (N + S)",    -98,  -55,  60,  84,  4, 2.4, (4, 32)),
-    ("Iceland + Svalbard",       -27,   34,  62,  82,  4, 2.8, (5, 40)),
-    ("Patagonia / S. Andes",     -78,  -65, -56, -38,  5, 3.0, (5, 50)),
-    ("Tropical Andes",           -80,  -65, -19,   1,  5, 3.2, (5, 50)),
+    ("Alaska", -163, -130, 56, 68, 4, 2.6, (5, 38)),
+    ("Greenland Periphery", -56, -10, 59, 84, 4, 2.2, (4, 30)),
+    ("Arctic Canada (N + S)", -98, -55, 60, 84, 4, 2.4, (4, 32)),
+    ("Iceland + Svalbard", -27, 34, 62, 82, 4, 2.8, (5, 40)),
+    ("Patagonia / S. Andes", -78, -65, -56, -38, 5, 3.0, (5, 50)),
+    ("Tropical Andes", -80, -65, -19, 1, 5, 3.2, (5, 50)),
 ]
 
 
@@ -98,9 +99,9 @@ def load_glaciers() -> pd.DataFrame:
     base = df["ice_area_1990"].clip(lower=0.01)
     direct = 1.0 - df["ice_area_2024"] / base
     fallback = (-df["retreat_rate_km2_per_year"] * 34) / base
-    df["cumulative_frac_loss"] = direct.where(
-        df["ice_area_2024"].notna(), fallback
-    ).clip(lower=-0.10, upper=1.20)
+    df["cumulative_frac_loss"] = direct.where(df["ice_area_2024"].notna(), fallback).clip(
+        lower=-0.10, upper=1.20
+    )
     return df
 
 
@@ -114,8 +115,7 @@ def panel(fig, gs_slot, df, region_def, panel_letter, norm, cmap):
         relief = ArcGISReliefTiles(desired_tile_form="RGB", cache=True)
         ax.add_image(relief, zoom, regrid_shape=1600, interpolation="bilinear")
         topo = ArcGISTopoTiles(desired_tile_form="RGBA", cache=True)
-        ax.add_image(topo, zoom, regrid_shape=1600, alpha=0.40,
-                     interpolation="bilinear")
+        ax.add_image(topo, zoom, regrid_shape=1600, alpha=0.40, interpolation="bilinear")
     except Exception as exc:
         print(f"    {label}: relief tiles unavailable ({exc}); flat fill")
         ax.add_feature(cfeature.OCEAN, facecolor=OCEAN, edgecolor="none", zorder=0)
@@ -234,7 +234,7 @@ def main():
     cb.ax.tick_params(labelsize=7.5, colors=TEXT_MUTED, length=2)
     ticks = [0.0, 0.10, 0.20, 0.30, 0.40, 0.50]
     cb.set_ticks(ticks)
-    cb.set_ticklabels([f"{t*100:.0f}%" for t in ticks])
+    cb.set_ticklabels([f"{t * 100:.0f}%" for t in ticks])
     cb.set_label(
         "Cumulative 1990–2024 area loss (% of 1990 area; arrow indicates > 50%)",
         fontsize=8,

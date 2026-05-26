@@ -4,6 +4,7 @@ Mirrors the AR(1) surrogate calibration that lives in ``test_resilience.py``
 for the area pipeline.  Reviewers see one pipeline applied to two inputs;
 the FP rates must be reported and compared.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -18,9 +19,7 @@ def test_empirical_null_fp_rate_within_floor(phi: float) -> None:
     """FP rate at p<0.05 should sit ≤30 % on stationary AR(1) — matching the
     area pipeline's calibration.
     """
-    fp = rm.empirical_null_fp_rate(
-        n_years=49, phi=phi, n_surrogates=500, alpha=0.05, seed=42
-    )
+    fp = rm.empirical_null_fp_rate(n_years=49, phi=phi, n_surrogates=500, alpha=0.05, seed=42)
     print(f"\n  AR(1) surrogate FP rate @ phi={phi}: {fp:.1%}")
     assert 0.0 <= fp <= 0.30, f"FP rate {fp:.3f} above 30% floor"
 
@@ -89,20 +88,31 @@ def test_ar1_surrogate_marginal_variance() -> None:
 # WP19 pipeline-floor diagnostic refactor regression
 # ─────────────────────────────────────────────────────────────────────
 
+
 def test_empirical_null_fp_rate_default_unchanged() -> None:
     """Default call signature (no extra knobs) must reproduce the existing
     production behaviour bit-for-bit — the WP19 refactor adds optional
     arguments only.
     """
     fp_default = rm.empirical_null_fp_rate(
-        n_years=40, phi=0.4, n_surrogates=200, window=15,
-        detrend_method="poly2", alpha=0.05, seed=42,
+        n_years=40,
+        phi=0.4,
+        n_surrogates=200,
+        window=15,
+        detrend_method="poly2",
+        alpha=0.05,
+        seed=42,
     )
     assert 0.0 <= fp_default <= 1.0
     # Re-run with the same seed → identical result
     fp_repeat = rm.empirical_null_fp_rate(
-        n_years=40, phi=0.4, n_surrogates=200, window=15,
-        detrend_method="poly2", alpha=0.05, seed=42,
+        n_years=40,
+        phi=0.4,
+        n_surrogates=200,
+        window=15,
+        detrend_method="poly2",
+        alpha=0.05,
+        seed=42,
     )
     assert fp_default == fp_repeat
 
@@ -110,17 +120,29 @@ def test_empirical_null_fp_rate_default_unchanged() -> None:
 def test_empirical_null_fp_rate_with_noise_generator() -> None:
     """Passing the AR(1) noise generator explicitly must give the same
     result as the default AR(1) path."""
+
     def gen(n: int, rng: np.random.Generator) -> np.ndarray:
         return rm._gen_ar1(n, rng, phi=0.4)
 
     fp_explicit = rm.empirical_null_fp_rate(
-        n_years=40, n_surrogates=200, window=15,
-        detrend_method="poly2", alpha=0.05, seed=42,
-        noise_generator=gen, detrend_kind="poly2", window_length=15,
+        n_years=40,
+        n_surrogates=200,
+        window=15,
+        detrend_method="poly2",
+        alpha=0.05,
+        seed=42,
+        noise_generator=gen,
+        detrend_kind="poly2",
+        window_length=15,
     )
     fp_default = rm.empirical_null_fp_rate(
-        n_years=40, phi=0.4, n_surrogates=200, window=15,
-        detrend_method="poly2", alpha=0.05, seed=42,
+        n_years=40,
+        phi=0.4,
+        n_surrogates=200,
+        window=15,
+        detrend_method="poly2",
+        alpha=0.05,
+        seed=42,
     )
     assert fp_explicit == fp_default
 

@@ -21,37 +21,39 @@ Outputs
     glacier_outputs/paper/pettitt_synthetic_injection.csv
     paper/figures/fig_pettitt_injection.pdf  (Springer Nature recipe)
 """
+
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
+import matplotlib
 import numpy as np
 import pandas as pd
 
-import matplotlib
 matplotlib.use("pdf")
 import matplotlib.pyplot as plt
 
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-    "font.size": 6,
-    "axes.labelsize": 7,
-    "axes.titlesize": 7,
-    "xtick.labelsize": 6,
-    "ytick.labelsize": 6,
-    "legend.fontsize": 6,
-    "figure.dpi": 300,
-    "savefig.dpi": 300,
-    "savefig.format": "pdf",
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+        "font.size": 6,
+        "axes.labelsize": 7,
+        "axes.titlesize": 7,
+        "xtick.labelsize": 6,
+        "ytick.labelsize": 6,
+        "legend.fontsize": 6,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.format": "pdf",
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+)
 
 sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
 from glacier_toolkit.analyze.resilience import regime_shift_pettitt
-
 
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 RES_CSV = ROOT / "glacier_outputs/paper/glacier_resilience_metrics.csv"
@@ -70,20 +72,21 @@ POOL_REGIONS = ("Greenland Periphery", "Arctic Canada South")
 
 # Wong palette (colour-blind safe)
 WONG = {
-    "blue":   "#0072B2",
+    "blue": "#0072B2",
     "orange": "#E69F00",
-    "green":  "#009E73",
-    "red":    "#D55E00",
+    "green": "#009E73",
+    "red": "#D55E00",
     "purple": "#CC79A7",
     "yellow": "#F0E442",
-    "skyblue":"#56B4E9",
-    "black":  "#000000",
+    "skyblue": "#56B4E9",
+    "black": "#000000",
 }
 
 
 # ─────────────────────────────────────────────────────────────────────
 # 1) Empirical inputs
 # ─────────────────────────────────────────────────────────────────────
+
 
 def empirical_phi_and_step() -> tuple[float, float]:
     """Return (phi_emp, step_size).
@@ -104,6 +107,7 @@ def empirical_phi_and_step() -> tuple[float, float]:
 # ─────────────────────────────────────────────────────────────────────
 # 2) Coverage masks
 # ─────────────────────────────────────────────────────────────────────
+
 
 def full_record_mask(rng: np.random.Generator) -> np.ndarray:
     """True where the year IS observed.  Length = N_YEARS."""
@@ -137,6 +141,7 @@ def l5_only_mask(rng: np.random.Generator) -> np.ndarray:
 # 3) AR(1) generator with step injection
 # ─────────────────────────────────────────────────────────────────────
 
+
 def simulate_series(rng: np.random.Generator, phi: float, step: float) -> np.ndarray:
     """AR(1) length-N_YEARS with σ=1, with a mean shift of ``step`` for
     years ≥ TRUE_STEP_YEAR."""
@@ -156,6 +161,7 @@ def simulate_series(rng: np.random.Generator, phi: float, step: float) -> np.nda
 # ─────────────────────────────────────────────────────────────────────
 # 4) Detection wrapper
 # ─────────────────────────────────────────────────────────────────────
+
 
 def detect(series_full: np.ndarray, mask: np.ndarray) -> tuple[float, float]:
     """Apply mask (set unobserved years to NaN), run Pettitt on the
@@ -178,6 +184,7 @@ def detect(series_full: np.ndarray, mask: np.ndarray) -> tuple[float, float]:
 # ─────────────────────────────────────────────────────────────────────
 # 5) Main simulation loop
 # ─────────────────────────────────────────────────────────────────────
+
 
 def run() -> pd.DataFrame:
     phi_emp, step_size = empirical_phi_and_step()
@@ -225,7 +232,9 @@ def run() -> pd.DataFrame:
             "loose_tp_rate": float(loose.mean()),
             "strict_tp_rate": float(strict.mean()),
             "mean_detected_year": float(np.nanmean(years_det[sig])) if sig.any() else np.nan,
-            "sd_detected_year": float(np.nanstd(years_det[sig], ddof=1)) if sig.sum() > 1 else np.nan,
+            "sd_detected_year": float(np.nanstd(years_det[sig], ddof=1))
+            if sig.sum() > 1
+            else np.nan,
             "median_detected_year": float(np.nanmedian(years_det[sig])) if sig.any() else np.nan,
             "_years_det_all": years_det,
             "_pvals_all": pvals,
@@ -235,31 +244,40 @@ def run() -> pd.DataFrame:
     summ_l5 = summarise(rows_l5, "l5_only")
 
     # Write CSV (excluding diagnostic arrays)
-    out_df = pd.DataFrame([
-        {k: v for k, v in summ_full.items() if not k.startswith("_")},
-        {k: v for k, v in summ_l5.items() if not k.startswith("_")},
-    ])
+    out_df = pd.DataFrame(
+        [
+            {k: v for k, v in summ_full.items() if not k.startswith("_")},
+            {k: v for k, v in summ_l5.items() if not k.startswith("_")},
+        ]
+    )
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     out_df.to_csv(OUT_CSV, index=False)
 
     # Print summary
     print()
-    print(f"{'profile':<14} {'detect':>8} {'loose_TP':>10} {'strict_TP':>10} "
-          f"{'mean_y':>8} {'sd_y':>7} {'median_y':>9}")
+    print(
+        f"{'profile':<14} {'detect':>8} {'loose_TP':>10} {'strict_TP':>10} "
+        f"{'mean_y':>8} {'sd_y':>7} {'median_y':>9}"
+    )
     for s in (summ_full, summ_l5):
-        print(f"{s['profile']:<14} {s['detect_rate']:>8.3f} "
-              f"{s['loose_tp_rate']:>10.3f} {s['strict_tp_rate']:>10.3f} "
-              f"{s['mean_detected_year']:>8.2f} {s['sd_detected_year']:>7.2f} "
-              f"{s['median_detected_year']:>9.1f}")
+        print(
+            f"{s['profile']:<14} {s['detect_rate']:>8.3f} "
+            f"{s['loose_tp_rate']:>10.3f} {s['strict_tp_rate']:>10.3f} "
+            f"{s['mean_detected_year']:>8.2f} {s['sd_detected_year']:>7.2f} "
+            f"{s['median_detected_year']:>9.1f}"
+        )
 
     # Validation
     if summ_full["loose_tp_rate"] <= 0.50:
-        print(f"\nWARNING: full-record loose_TP={summ_full['loose_tp_rate']:.3f} "
-              f"≤ 0.50 — Pettitt should detect a clean −1σ step under this "
-              f"coverage; investigate the simulator.")
+        print(
+            f"\nWARNING: full-record loose_TP={summ_full['loose_tp_rate']:.3f} "
+            f"≤ 0.50 — Pettitt should detect a clean −1σ step under this "
+            f"coverage; investigate the simulator."
+        )
     if summ_full["detect_rate"] < 0.30 and summ_l5["detect_rate"] < 0.30:
-        print("\nWARNING: both profiles have detect_rate < 0.30 — simulator "
-              "is likely mis-configured.")
+        print(
+            "\nWARNING: both profiles have detect_rate < 0.30 — simulator is likely mis-configured."
+        )
 
     # Plot
     make_figure(summ_full, summ_l5)
@@ -297,8 +315,14 @@ def make_figure(summ_full: dict, summ_l5: dict) -> None:
         ax.spines["right"].set_visible(False)
         ax.tick_params(axis="both", which="major", length=2.5, width=0.4)
         ax.text(
-            0.02, 0.95, letter, transform=ax.transAxes,
-            fontsize=8, fontweight="bold", va="top", ha="left",
+            0.02,
+            0.95,
+            letter,
+            transform=ax.transAxes,
+            fontsize=8,
+            fontweight="bold",
+            va="top",
+            ha="left",
         )
     axes[0].set_ylabel("Count (significant reps, p < 0.10)")
 

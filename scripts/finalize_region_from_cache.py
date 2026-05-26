@@ -11,6 +11,7 @@ Usage:
     python3 scripts/finalize_region_from_cache.py --region 3
     python3 scripts/finalize_region_from_cache.py --region 5
 """
+
 from __future__ import annotations
 
 import argparse
@@ -106,7 +107,7 @@ def finalize_region(region_id: int) -> pd.DataFrame:
                 "terminus_type": "land",
             }
         )
-    print(f"    {len(per_glacier_results):,} glaciers with valid trends ({time.time()-t0:.1f}s)")
+    print(f"    {len(per_glacier_results):,} glaciers with valid trends ({time.time() - t0:.1f}s)")
 
     # ── Step 5: Local climate at each glacier (CRU TS) ──
     # The CRU TS grid is 0.5°. Glaciers within the same cell have identical
@@ -143,7 +144,7 @@ def finalize_region(region_id: int) -> pd.DataFrame:
             cell_cache[(clat, clon)] = (np.nan, np.nan)
             cell_failures += 1
         if i % 50 == 0:
-            print(f"    {i}/{len(unique_cells)} cells ({(time.time()-t0):.1f}s)")
+            print(f"    {i}/{len(unique_cells)} cells ({(time.time() - t0):.1f}s)")
 
     # Distribute cell-level climate back to each glacier
     failures = cell_failures
@@ -154,8 +155,7 @@ def finalize_region(region_id: int) -> pd.DataFrame:
         if np.isnan(slope_c):
             failures += 1
     print(
-        f"    Done in {(time.time()-t0):.1f}s; "
-        f"{cell_failures}/{len(unique_cells)} cell failures"
+        f"    Done in {(time.time() - t0):.1f}s; {cell_failures}/{len(unique_cells)} cell failures"
     )
 
     # ── Step 6: Cross-glacier regression ──
@@ -173,6 +173,7 @@ def finalize_region(region_id: int) -> pd.DataFrame:
     region_df["region_id"] = region_id
     try:
         from glacier_toolkit.acquire.rgi_stats import enrich_with_rgi
+
         region_df = enrich_with_rgi(region_df)
         n_matched = region_df["rgi_id"].notna().sum() if "rgi_id" in region_df.columns else 0
         print(f"    RGI matched: {n_matched}/{len(region_df)}")

@@ -14,17 +14,20 @@ were ingested without an RGI cross-reference.
 Output: ``glacier_outputs/paper/glacier_mass_balance_dussaillant2025.csv``
 Columns: glac_id, rgi_id, glacier_region, year, smb_m_we_yr.
 """
+
 from __future__ import annotations
 
 import glob
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
 ROOT = Path("/home/bijanf/Documents/climate_shift")
-DUSS_DIR = ROOT / "glacier_data/dussaillant2025/Dussaillant_etal_2025_datasets/individual_glacier_annual_mass_change_time_series_fog-2025-01"
+DUSS_DIR = (
+    ROOT
+    / "glacier_data/dussaillant2025/Dussaillant_etal_2025_datasets/individual_glacier_annual_mass_change_time_series_fog-2025-01"
+)
 MASTER = ROOT / "glacier_outputs/paper/glacier_zfold_master.csv"
 RAW_GLOB = ROOT / "glacier_outputs/paper/global_results_region_*_raw.csv"
 OUT_CSV = ROOT / "glacier_outputs/paper/glacier_mass_balance_dussaillant2025.csv"
@@ -149,9 +152,7 @@ def main() -> None:
     for region_id, codes in REGION_MAP.items():
         if region_id not in master["region_id"].unique():
             continue
-        duss_long = pd.concat(
-            [load_dussaillant_region(c) for c in codes], ignore_index=True
-        )
+        duss_long = pd.concat([load_dussaillant_region(c) for c in codes], ignore_index=True)
         rgi_match = match_by_rgi(master[master["region_id"] == region_id], duss_long)
         coord_match = match_by_coords(master, duss_long, region_id, codes)
         n_master = (master["region_id"] == region_id).sum()
@@ -179,9 +180,7 @@ def main() -> None:
     print(f"  rows: {len(out):,}")
     print(f"  unique glaciers: {out['glac_id'].nunique():,}")
     print(f"  year range: {out['year'].min()} – {out['year'].max()}")
-    print(
-        f"  master coverage: {out['glac_id'].nunique() / master['glac_id'].nunique():.1%}"
-    )
+    print(f"  master coverage: {out['glac_id'].nunique() / master['glac_id'].nunique():.1%}")
     print()
     print("  per-region:")
     print(out.groupby("glacier_region")["glac_id"].nunique().sort_values(ascending=False))

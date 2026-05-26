@@ -4,6 +4,7 @@ Each test generates a series whose dynamical behaviour is *known* and
 verifies that the corresponding resilience metric registers the expected
 signal — without these the per-glacier results are uninterpretable.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -11,15 +12,15 @@ import pytest
 
 from glacier_toolkit.analyze import resilience as R
 
-
 # ─────────────────────────────────────────────────────────────────────
 # Detrending
 # ─────────────────────────────────────────────────────────────────────
 
+
 def test_detrend_poly2_removes_quadratic_drift():
     rng = np.random.default_rng(0)
     t = np.arange(40)
-    truth = 100 - 0.02 * t**2          # accelerating loss
+    truth = 100 - 0.02 * t**2  # accelerating loss
     noise = rng.normal(0, 0.3, size=40)
     series = truth + noise
     resid = R.detrend(series, method="poly2")
@@ -40,6 +41,7 @@ def test_detrend_handles_nans():
 # ─────────────────────────────────────────────────────────────────────
 # AR1 + variance
 # ─────────────────────────────────────────────────────────────────────
+
 
 def test_ar1_white_noise_is_near_zero():
     """For N=2000 the standard error of the AR1 estimator is ~1/√N ≈ 0.022."""
@@ -63,6 +65,7 @@ def test_ar1_ar1_process_recovers_phi():
 # ─────────────────────────────────────────────────────────────────────
 # Boers 2021 / CSD signal on an OU near saddle-node
 # ─────────────────────────────────────────────────────────────────────
+
 
 def _ar1_with_rising_phi(n=200, seed=0):
     """AR(1) process with autoregressive coefficient rising linearly 0.1 → 0.95.
@@ -104,6 +107,7 @@ def test_csd_kendall_tau_null_on_stationary_noise():
 # Pettitt regime shift
 # ─────────────────────────────────────────────────────────────────────
 
+
 def test_pettitt_finds_step_change():
     rng = np.random.default_rng(3)
     pre = rng.normal(0, 0.3, size=20)
@@ -127,11 +131,12 @@ def test_pettitt_null_on_stationary():
 # Two-window summary on a glacier-like series
 # ─────────────────────────────────────────────────────────────────────
 
+
 def test_two_window_resilience_detects_late_window_csd():
     """Late window has AR1 = 0.8, early window AR1 = 0.0 → delta_ar1 > 0."""
     rng = np.random.default_rng(5)
     years = np.arange(1985, 2025)
-    early = rng.normal(0, 1, size=20)                       # white noise
+    early = rng.normal(0, 1, size=20)  # white noise
     # AR(1) tail with phi = 0.8
     late = np.zeros(20)
     eps = rng.normal(0, 1, size=20)
@@ -211,11 +216,8 @@ def test_csd_kendall_tau_false_positive_rate(phi):
         if np.isfinite(p) and p < alpha and tau > 0:
             n_reject += 1
     fp_rate = n_reject / n_surrogates
-    print(f"[surrogate FP] phi = {phi}: rate = {fp_rate:.3f} "
-          f"(N = {n_surrogates}, alpha = {alpha})")
-    assert fp_rate <= 0.40, (
-        f"false-positive regression: FP rate {fp_rate:.3f} > 0.40 at phi={phi}"
-    )
+    print(f"[surrogate FP] phi = {phi}: rate = {fp_rate:.3f} (N = {n_surrogates}, alpha = {alpha})")
+    assert fp_rate <= 0.40, f"false-positive regression: FP rate {fp_rate:.3f} > 0.40 at phi={phi}"
 
 
 def test_csd_kendall_tau_discriminability():
@@ -255,11 +257,11 @@ def test_csd_kendall_tau_discriminability():
     fp_rate = n_fp / n_surrogates
 
     discriminability = tp_rate / max(fp_rate, 1e-6)
-    print(f"[discriminability] TP rate = {tp_rate:.3f}, "
-          f"FP rate = {fp_rate:.3f}, ratio = {discriminability:.2f}")
-    assert discriminability >= 2.0, (
-        f"insufficient discriminability: TP/FP = {discriminability:.2f}"
+    print(
+        f"[discriminability] TP rate = {tp_rate:.3f}, "
+        f"FP rate = {fp_rate:.3f}, ratio = {discriminability:.2f}"
     )
+    assert discriminability >= 2.0, f"insufficient discriminability: TP/FP = {discriminability:.2f}"
 
 
 if __name__ == "__main__":

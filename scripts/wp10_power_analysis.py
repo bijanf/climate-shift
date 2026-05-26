@@ -21,6 +21,7 @@ import json
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("pdf")
 import matplotlib.pyplot as plt
 import numpy as np
@@ -30,21 +31,23 @@ from scipy import stats
 # ---------------------------------------------------------------------------
 # Springer Nature figure rcParams (sans-serif 6-7 pt, TrueType, vector PDF)
 # ---------------------------------------------------------------------------
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-    "font.size": 6,
-    "axes.labelsize": 7,
-    "axes.titlesize": 7,
-    "xtick.labelsize": 6,
-    "ytick.labelsize": 6,
-    "legend.fontsize": 6,
-    "figure.dpi": 300,
-    "savefig.dpi": 300,
-    "savefig.format": "pdf",
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+        "font.size": 6,
+        "axes.labelsize": 7,
+        "axes.titlesize": 7,
+        "xtick.labelsize": 6,
+        "ytick.labelsize": 6,
+        "legend.fontsize": 6,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.format": "pdf",
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+)
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -69,10 +72,10 @@ SEED = 42
 
 # Wong colour-blind safe palette (sufficient for 4 regions)
 WONG = {
-    "Central Asia":   "#0072B2",  # blue
-    "Scandinavia":    "#D55E00",  # vermillion
-    "Low Latitudes":  "#009E73",  # bluish green
-    "Svalbard":       "#CC79A7",  # reddish purple
+    "Central Asia": "#0072B2",  # blue
+    "Scandinavia": "#D55E00",  # vermillion
+    "Low Latitudes": "#009E73",  # bluish green
+    "Svalbard": "#CC79A7",  # reddish purple
 }
 
 
@@ -220,20 +223,22 @@ def main():
         print(f"  MDE at 80% power: {res['mde_80']}")
         print(f"  Verdict: {v}")
 
-        results.append({
-            "glacier_region": region,
-            "n_glaciers": res["n"],
-            "rho_observed": res["rho_obs"],
-            "p_observed": res["p_obs"],
-            "power_at_rho_0p10": res["powers"][0.10],
-            "power_at_rho_0p15": res["powers"][0.15],
-            "power_at_rho_0p20": res["powers"][0.20],
-            "power_at_rho_0p22": res["powers"][0.22],
-            "power_at_rho_0p25": res["powers"][0.25],
-            "power_at_rho_0p30": res["powers"][0.30],
-            "mde_at_power_0p80": res["mde_80"],
-            "interpretation": v,
-        })
+        results.append(
+            {
+                "glacier_region": region,
+                "n_glaciers": res["n"],
+                "rho_observed": res["rho_obs"],
+                "p_observed": res["p_obs"],
+                "power_at_rho_0p10": res["powers"][0.10],
+                "power_at_rho_0p15": res["powers"][0.15],
+                "power_at_rho_0p20": res["powers"][0.20],
+                "power_at_rho_0p22": res["powers"][0.22],
+                "power_at_rho_0p25": res["powers"][0.25],
+                "power_at_rho_0p30": res["powers"][0.30],
+                "mde_at_power_0p80": res["mde_80"],
+                "interpretation": v,
+            }
+        )
         summary[region] = {
             "n_glaciers": int(res["n"]),
             "rho_observed": float(res["rho_obs"]),
@@ -253,16 +258,20 @@ def main():
     # Figure (88 mm wide, single column, Wong palette)
     # -----------------------------------------------------------------
     OUT_FIG.parent.mkdir(parents=True, exist_ok=True)
-    width_in = 88.0 / 25.4   # 3.46"
+    width_in = 88.0 / 25.4  # 3.46"
     fig, ax = plt.subplots(figsize=(width_in, 2.6))
 
     for row in results:
         region = row["glacier_region"]
-        pwrs = [row[f"power_at_rho_0p{int(r*100):02d}"] for r in RHO_GRID]
+        pwrs = [row[f"power_at_rho_0p{int(r * 100):02d}"] for r in RHO_GRID]
         ax.plot(
-            RHO_GRID, pwrs,
-            marker="o", markersize=2.5, linewidth=0.9,
-            color=WONG[region], label=f"{region} (n={row['n_glaciers']})",
+            RHO_GRID,
+            pwrs,
+            marker="o",
+            markersize=2.5,
+            linewidth=0.9,
+            color=WONG[region],
+            label=f"{region} (n={row['n_glaciers']})",
         )
 
     ax.axhline(0.80, color="0.4", linestyle="--", linewidth=0.6)
@@ -279,8 +288,11 @@ def main():
     for spine in ("left", "bottom"):
         ax.spines[spine].set_linewidth(0.5)
     ax.legend(
-        loc="lower right", frameon=False, handlelength=1.4,
-        borderaxespad=0.2, labelspacing=0.25,
+        loc="lower right",
+        frameon=False,
+        handlelength=1.4,
+        borderaxespad=0.2,
+        labelspacing=0.25,
     )
     fig.savefig(OUT_FIG, bbox_inches="tight")
     plt.close(fig)

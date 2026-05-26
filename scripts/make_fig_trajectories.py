@@ -15,25 +15,25 @@ Output:
   glacier_outputs/paper/fig_trajectories.pdf  (vector)
   glacier_outputs/paper/fig_trajectories.png  (300 dpi)
 """
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 from matplotlib.gridspec import GridSpec
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 
 REGIONS = [
-    ( 1, "Alaska"),
-    ( 3, "Arctic Canada N"),
-    ( 4, "Arctic Canada S"),
-    ( 5, "Greenland Periphery"),
-    ( 6, "Iceland"),
-    ( 7, "Svalbard"),
-    ( 8, "Scandinavia"),
+    (1, "Alaska"),
+    (3, "Arctic Canada N"),
+    (4, "Arctic Canada S"),
+    (5, "Greenland Periphery"),
+    (6, "Iceland"),
+    (7, "Svalbard"),
+    (8, "Scandinavia"),
     (11, "European Alps"),
     (12, "Caucasus"),
     (13, "Pamir / Tien Shan"),
@@ -54,21 +54,21 @@ GRID = "#E5E7EB"
 # Per-region accent colour for the median line. Cool greens for cold-coupling
 # regions; warm oranges for sign-flipped regions; matches narrative.
 REGION_COLORS = {
-    1:  "#1B7A8C",   # Alaska - classical (placeholder; will be updated by ρ sign)
-    3:  "#1B7A8C",   # Arctic Canada N - classical
-    4:  "#1B7A8C",   # Arctic Canada S - classical
-    5:  "#1B7A8C",   # Greenland Periphery - classical
-    6:  "#1B7A8C",   # Iceland - classical
-    7:  "#1B7A8C",   # Svalbard - classical
-    8:  "#6B7280",   # Scandinavia - null
-    11: "#E76F51",   # European Alps - sign flipped
-    12: "#1B7A8C",   # Caucasus - classical
-    13: "#1B7A8C",   # Pamir / Tien Shan - classical
-    14: "#1B7A8C",   # Karakoram - classical (heaviest)
-    15: "#0F4C5C",   # Himalaya - strongest classical
-    16: "#E76F51",   # Tropical Andes - sign flipped
-    17: "#6B7280",   # Patagonia - null
-    18: "#E76F51",   # New Zealand - sign flipped
+    1: "#1B7A8C",  # Alaska - classical (placeholder; will be updated by ρ sign)
+    3: "#1B7A8C",  # Arctic Canada N - classical
+    4: "#1B7A8C",  # Arctic Canada S - classical
+    5: "#1B7A8C",  # Greenland Periphery - classical
+    6: "#1B7A8C",  # Iceland - classical
+    7: "#1B7A8C",  # Svalbard - classical
+    8: "#6B7280",  # Scandinavia - null
+    11: "#E76F51",  # European Alps - sign flipped
+    12: "#1B7A8C",  # Caucasus - classical
+    13: "#1B7A8C",  # Pamir / Tien Shan - classical
+    14: "#1B7A8C",  # Karakoram - classical (heaviest)
+    15: "#0F4C5C",  # Himalaya - strongest classical
+    16: "#E76F51",  # Tropical Andes - sign flipped
+    17: "#6B7280",  # Patagonia - null
+    18: "#E76F51",  # New Zealand - sign flipped
 }
 
 
@@ -117,9 +117,7 @@ def normalise_to_baseline(df: pd.DataFrame) -> pd.DataFrame:
     df = df[df["coverage_ok"]]
     df = df.drop(columns=["coverage_ok"])
 
-    baseline = (
-        df.sort_values("year").groupby("glac_id").first()["ice_area_km2"].rename("baseline")
-    )
+    baseline = df.sort_values("year").groupby("glac_id").first()["ice_area_km2"].rename("baseline")
     df = df.merge(baseline, on="glac_id")
     df["frac"] = df["ice_area_km2"] / df["baseline"]
 

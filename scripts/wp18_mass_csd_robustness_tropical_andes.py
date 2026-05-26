@@ -26,6 +26,7 @@ glacier_outputs/paper/tropical_andes_mass_csd_robustness.csv
 glacier_outputs/paper/tropical_andes_mass_csd_robustness_summary.json
 paper/figures/fig_tropical_andes_robustness.pdf
 """
+
 from __future__ import annotations
 
 import json
@@ -42,12 +43,12 @@ import pandas as pd
 REPO_ROOT = Path("/home/bijanf/Documents/climate_shift")
 sys.path.insert(0, str(REPO_ROOT))
 
-from glacier_toolkit.analyze.resilience import (  # noqa: E402
+from glacier_toolkit.analyze.resilience import (
     csd_kendall_tau,
     detrend,
     rolling_ar1,
 )
-from glacier_toolkit.analyze.resilience_mass import (  # noqa: E402
+from glacier_toolkit.analyze.resilience_mass import (
     DEFAULT_MASS_CSV,
     ar1_surrogate,
     load_mass_balance,
@@ -56,7 +57,7 @@ from glacier_toolkit.analyze.resilience_mass import (  # noqa: E402
 
 # Re-use the Davies-Harte FGN simulator and threshold-AR(1) from WP17
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
-from wp17_arfima_thresholdar_surrogates import (  # noqa: E402
+from wp17_arfima_thresholdar_surrogates import (
     arfima_1_d_0,
     tar1,
 )
@@ -64,21 +65,23 @@ from wp17_arfima_thresholdar_surrogates import (  # noqa: E402
 # ---------------------------------------------------------------------------
 # Springer Nature figure rcParams (Helvetica/Arial, 6-7 pt, vector PDF)
 # ---------------------------------------------------------------------------
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-    "font.size": 6,
-    "axes.labelsize": 7,
-    "axes.titlesize": 7,
-    "xtick.labelsize": 6,
-    "ytick.labelsize": 6,
-    "legend.fontsize": 6,
-    "figure.dpi": 300,
-    "savefig.dpi": 300,
-    "savefig.format": "pdf",
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+        "font.size": 6,
+        "axes.labelsize": 7,
+        "axes.titlesize": 7,
+        "xtick.labelsize": 6,
+        "ytick.labelsize": 6,
+        "legend.fontsize": 6,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.format": "pdf",
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+)
 
 # Wong colour-blind safe palette
 WONG = {
@@ -95,10 +98,10 @@ WONG = {
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
-REGION = "Low Latitudes"          # RGI region 16 == Tropical Andes
+REGION = "Low Latitudes"  # RGI region 16 == Tropical Andes
 YEAR_MIN = 1976
 YEAR_MAX = 2024
-WINDOW = 10                        # matches resilience_mass.py default
+WINDOW = 10  # matches resilience_mass.py default
 DETREND = "poly2"
 N_REPS = 5000
 SEED = 42
@@ -112,6 +115,7 @@ OUT_FIG = REPO_ROOT / "paper/figures/fig_tropical_andes_robustness.pdf"
 # ---------------------------------------------------------------------------
 # Pipeline primitives
 # ---------------------------------------------------------------------------
+
 
 def csd_tau_from_series(smb: np.ndarray) -> tuple[float, float, np.ndarray, np.ndarray]:
     """Full Boers-2021 pipeline on one regional-mean SMB series."""
@@ -142,6 +146,7 @@ def estimate_phi(resid: np.ndarray) -> float:
 # Tropical Andes regional SMB series
 # ---------------------------------------------------------------------------
 
+
 def load_tropical_andes_series() -> tuple[np.ndarray, np.ndarray]:
     """Area-weighted regional-mean specific mass balance for Tropical Andes."""
     mass_df = load_mass_balance(DEFAULT_MASS_CSV)
@@ -155,6 +160,7 @@ def load_tropical_andes_series() -> tuple[np.ndarray, np.ndarray]:
 # ---------------------------------------------------------------------------
 # Surrogate / resampling generators
 # ---------------------------------------------------------------------------
+
 
 def gen_ar1_classic(n: int, phi: float, sigma: float, rng: np.random.Generator) -> np.ndarray:
     """Method (i): AR(1) Gaussian surrogate via resilience_mass.ar1_surrogate.
@@ -173,7 +179,7 @@ def gen_ar1_parametric(n: int, phi: float, sigma: float, rng: np.random.Generato
     """
     eps = rng.normal(0.0, sigma, size=n)
     x = np.empty(n)
-    x[0] = eps[0] / np.sqrt(max(1.0 - phi ** 2, 1e-6)) if abs(phi) < 1 else eps[0]
+    x[0] = eps[0] / np.sqrt(max(1.0 - phi**2, 1e-6)) if abs(phi) < 1 else eps[0]
     for t in range(1, n):
         x[t] = phi * x[t - 1] + eps[t]
     return x
@@ -205,7 +211,9 @@ def gen_block_bootstrap(resid: np.ndarray, block_len: int, rng: np.random.Genera
     return np.concatenate(chunks)[:n]
 
 
-def gen_stationary_bootstrap(resid: np.ndarray, mean_block_len: int, rng: np.random.Generator) -> np.ndarray:
+def gen_stationary_bootstrap(
+    resid: np.ndarray, mean_block_len: int, rng: np.random.Generator
+) -> np.ndarray:
     """Method (vi): Politis-Romano stationary bootstrap.
 
     At each step, either continue the current block (prob 1 - 1/E[L]) or
@@ -248,6 +256,7 @@ def gen_phase_randomised(resid: np.ndarray, rng: np.random.Generator) -> np.ndar
 # Null-distribution drivers
 # ---------------------------------------------------------------------------
 
+
 def null_taus_parametric(
     generator_fn,
     n_years: int,
@@ -282,6 +291,7 @@ def null_taus_resampling(
 # Main
 # ---------------------------------------------------------------------------
 
+
 def main() -> None:
     print("=" * 78)
     print("WP18 -- Tropical Andes mass-CSD robustness across 7 null schemes")
@@ -313,58 +323,72 @@ def main() -> None:
     # (i) AR(1) Gaussian surrogate via resilience_mass.ar1_surrogate
     taus_i = null_taus_parametric(
         lambda n_, rng: gen_ar1_classic(n_, phi_hat, sigma_hat, rng),
-        n_years=n, n_reps=N_REPS, seed=SEED + 1,
+        n_years=n,
+        n_reps=N_REPS,
+        seed=SEED + 1,
     )
     methods.append(("(i) AR(1) Gaussian surrogate", "parametric", taus_i))
-    print(f"  (i)   AR(1) classic         done")
+    print("  (i)   AR(1) classic         done")
 
     # (ii) AR(1) parametric bootstrap
     taus_ii = null_taus_parametric(
         lambda n_, rng: gen_ar1_parametric(n_, phi_hat, sigma_hat, rng),
-        n_years=n, n_reps=N_REPS, seed=SEED + 2,
+        n_years=n,
+        n_reps=N_REPS,
+        seed=SEED + 2,
     )
     methods.append(("(ii) AR(1) parametric bootstrap", "parametric", taus_ii))
-    print(f"  (ii)  AR(1) parametric      done")
+    print("  (ii)  AR(1) parametric      done")
 
     # (iii) ARFIMA(1, d=0.2, 0)
     taus_iii = null_taus_parametric(
         lambda n_, rng: gen_arfima(n_, phi_hat, sigma_hat, rng),
-        n_years=n, n_reps=N_REPS, seed=SEED + 3,
+        n_years=n,
+        n_reps=N_REPS,
+        seed=SEED + 3,
     )
     methods.append(("(iii) ARFIMA(1, d=0.2, 0)", "parametric", taus_iii))
-    print(f"  (iii) ARFIMA d=0.2          done")
+    print("  (iii) ARFIMA d=0.2          done")
 
     # (iv) Threshold-AR(1)
     taus_iv = null_taus_parametric(
         lambda n_, rng: gen_tar1(n_, sigma_hat, rng),
-        n_years=n, n_reps=N_REPS, seed=SEED + 4,
+        n_years=n,
+        n_reps=N_REPS,
+        seed=SEED + 4,
     )
     methods.append(("(iv) Threshold-AR(1) 0.3/0.7", "parametric", taus_iv))
-    print(f"  (iv)  TAR(1) 0.3/0.7        done")
+    print("  (iv)  TAR(1) 0.3/0.7        done")
 
     # (v) Moving-block bootstrap L=5
     taus_v = null_taus_resampling(
         lambda r, rng: gen_block_bootstrap(r, block_len=5, rng=rng),
-        resid=resid_finite, n_reps=N_REPS, seed=SEED + 5,
+        resid=resid_finite,
+        n_reps=N_REPS,
+        seed=SEED + 5,
     )
     methods.append(("(v) Moving-block bootstrap (L=5)", "resampling", taus_v))
-    print(f"  (v)   Moving-block L=5      done")
+    print("  (v)   Moving-block L=5      done")
 
     # (vi) Stationary bootstrap mean L=4
     taus_vi = null_taus_resampling(
         lambda r, rng: gen_stationary_bootstrap(r, mean_block_len=4, rng=rng),
-        resid=resid_finite, n_reps=N_REPS, seed=SEED + 6,
+        resid=resid_finite,
+        n_reps=N_REPS,
+        seed=SEED + 6,
     )
     methods.append(("(vi) Stationary bootstrap (E[L]=4)", "resampling", taus_vi))
-    print(f"  (vi)  Stationary boot E[L]=4  done")
+    print("  (vi)  Stationary boot E[L]=4  done")
 
     # (vii) Phase-randomised Fourier surrogate
     taus_vii = null_taus_resampling(
         lambda r, rng: gen_phase_randomised(r, rng=rng),
-        resid=resid_finite, n_reps=N_REPS, seed=SEED + 7,
+        resid=resid_finite,
+        n_reps=N_REPS,
+        seed=SEED + 7,
     )
     methods.append(("(vii) Phase-randomised Fourier", "spectral", taus_vii))
-    print(f"  (vii) Phase-randomised      done")
+    print("  (vii) Phase-randomised      done")
 
     # ------------------------------------------------------------------ p-values
     rows: list[dict] = []
@@ -380,17 +404,19 @@ def main() -> None:
         q975 = float(np.quantile(finite, 0.975))
         # null quantile at observed tau (i.e. CDF of null at tau_obs)
         null_q_at_obs = float(np.mean(finite <= tau_obs))
-        rows.append({
-            "method": name,
-            "group": group,
-            "n_reps": int(len(finite)),
-            "observed_tau": float(tau_obs),
-            "null_quantile_at_observed": null_q_at_obs,
-            "p_value": p_val,
-            "median_null_tau": med,
-            "null_q025": q025,
-            "null_q975": q975,
-        })
+        rows.append(
+            {
+                "method": name,
+                "group": group,
+                "n_reps": len(finite),
+                "observed_tau": float(tau_obs),
+                "null_quantile_at_observed": null_q_at_obs,
+                "p_value": p_val,
+                "median_null_tau": med,
+                "null_q025": q025,
+                "null_q975": q975,
+            }
+        )
         p_values.append(p_val)
         print(f"  {name:<42s}  {len(finite):>6d}  {tau_obs:>+8.4f}  {p_val:>8.4f}  {med:>+8.4f}")
 
@@ -412,8 +438,10 @@ def main() -> None:
             f"  ERROR: method (i) p-value {p_i_observed:.4f} outside band [{band[0]:.3f}, {band[1]:.3f}].",
             file=sys.stderr,
         )
-        print("  This means the AR(1) Gaussian surrogate has DRIFTED from the R1 baseline.",
-              file=sys.stderr)
+        print(
+            "  This means the AR(1) Gaussian surrogate has DRIFTED from the R1 baseline.",
+            file=sys.stderr,
+        )
         sys.exit(2)
 
     # ------------------------------------------------------------------ decision rule
@@ -430,7 +458,7 @@ def main() -> None:
         decision = "DOWNGRADE_TO_MARGINAL"
         print(
             f"\nA7 DOWNGRADE: Tropical Andes mass-CSD claim downgraded to "
-            f"\"sign-consistent but inferentially marginal\" (median p = {median_p:.3f}, "
+            f'"sign-consistent but inferentially marginal" (median p = {median_p:.3f}, '
             f"{n_significant}/7 methods reject)."
         )
 
@@ -458,7 +486,7 @@ def main() -> None:
     print(f"\nWrote {OUT_JSON}")
 
     # ------------------------------------------------------------------ figure
-    print(f"\nDrawing figure ...")
+    print("\nDrawing figure ...")
     # 1-column width 88 mm = 3.46 in; allow ~110 mm height for two stacked panels
     fig_w_in = 88.0 / 25.4
     fig_h_in = 110.0 / 25.4
@@ -476,9 +504,13 @@ def main() -> None:
         "vii  Phase-randomised",
     ]
     group_colours = [
-        WONG["blue"], WONG["blue"], WONG["blue"], WONG["blue"],         # parametric
-        WONG["vermillion"], WONG["vermillion"],                          # resampling
-        WONG["green"],                                                   # spectral
+        WONG["blue"],
+        WONG["blue"],
+        WONG["blue"],
+        WONG["blue"],  # parametric
+        WONG["vermillion"],
+        WONG["vermillion"],  # resampling
+        WONG["green"],  # spectral
     ]
     y_pos = np.arange(len(method_short))[::-1]  # method i at top
     ax.scatter(p_values, y_pos, c=group_colours, s=18, zorder=3)

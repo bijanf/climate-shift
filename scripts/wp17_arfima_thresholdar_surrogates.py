@@ -30,6 +30,7 @@ References
 - Beran 1994, Statistics for long-memory processes (ARFIMA gamma_k).
 - Tong 1990, Non-linear time series — threshold autoregression.
 """
+
 from __future__ import annotations
 
 import json
@@ -37,17 +38,17 @@ import sys
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("pdf")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
 from scipy.special import gammaln
 
 REPO_ROOT = Path("/home/bijanf/Documents/climate_shift")
 sys.path.insert(0, str(REPO_ROOT))
 
-from glacier_toolkit.analyze.resilience import (  # noqa: E402
+from glacier_toolkit.analyze.resilience import (
     csd_kendall_tau,
     detrend,
     rolling_ar1,
@@ -56,21 +57,23 @@ from glacier_toolkit.analyze.resilience import (  # noqa: E402
 # ---------------------------------------------------------------------------
 # Springer Nature figure rcParams
 # ---------------------------------------------------------------------------
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-    "font.size": 6,
-    "axes.labelsize": 7,
-    "axes.titlesize": 7,
-    "xtick.labelsize": 6,
-    "ytick.labelsize": 6,
-    "legend.fontsize": 6,
-    "figure.dpi": 300,
-    "savefig.dpi": 300,
-    "savefig.format": "pdf",
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+        "font.size": 6,
+        "axes.labelsize": 7,
+        "axes.titlesize": 7,
+        "xtick.labelsize": 6,
+        "ytick.labelsize": 6,
+        "legend.fontsize": 6,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.format": "pdf",
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+)
 
 # Wong colour-blind safe palette
 WONG = {
@@ -99,6 +102,7 @@ ALPHA = 0.05
 # 1. Davies–Harte FFT-based fractional-Gaussian-noise simulator
 # ---------------------------------------------------------------------------
 
+
 def fgn_autocov(n: int, d: float, sigma: float = 1.0) -> np.ndarray:
     """Autocovariance gamma_k of FI(d) noise for k = 0 .. n-1.
 
@@ -112,17 +116,12 @@ def fgn_autocov(n: int, d: float, sigma: float = 1.0) -> np.ndarray:
     k = np.arange(n)
     if abs(d) < 1e-12:
         out = np.zeros(n)
-        out[0] = sigma ** 2
+        out[0] = sigma**2
         return out
     # Log-gamma form: log(Gamma(k+d)) - log(Gamma(k+1-d))
     #                + log(Gamma(1-d)) - log(Gamma(d))
-    log_g = (
-        gammaln(k + d)
-        - gammaln(k + 1.0 - d)
-        + gammaln(1.0 - d)
-        - gammaln(d)
-    )
-    return sigma ** 2 * np.exp(log_g)
+    log_g = gammaln(k + d) - gammaln(k + 1.0 - d) + gammaln(1.0 - d) - gammaln(d)
+    return sigma**2 * np.exp(log_g)
 
 
 def davies_harte_fgn(n: int, d: float, rng: np.random.Generator, sigma: float = 1.0) -> np.ndarray:
@@ -135,11 +134,11 @@ def davies_harte_fgn(n: int, d: float, rng: np.random.Generator, sigma: float = 
         raise ValueError("d must lie in (-0.5, 0.5)")
     # Next power of two >= n for FFT efficiency
     N = 1
-    while N < n:
+    while n > N:
         N *= 2
     gamma = fgn_autocov(N + 1, d, sigma=sigma)
     # Build the circulant first row: [g_0, g_1, ..., g_N, g_{N-1}, ..., g_1]
-    c = np.concatenate([gamma[:N + 1], gamma[1:N][::-1]])
+    c = np.concatenate([gamma[: N + 1], gamma[1:N][::-1]])
     lam = np.fft.fft(c).real  # eigenvalues; must be non-negative for valid embedding
     if np.any(lam < -1e-8):
         raise RuntimeError("Davies–Harte embedding not non-negative-definite for d=%g" % d)
@@ -177,7 +176,7 @@ def arfima_1_d_0(
     """
     eps = davies_harte_fgn(n + burn, d, rng, sigma=sigma)
     x = np.empty(n + burn)
-    x[0] = eps[0] / np.sqrt(max(1.0 - phi_ar ** 2, 1e-6)) if abs(phi_ar) < 1 else eps[0]
+    x[0] = eps[0] / np.sqrt(max(1.0 - phi_ar**2, 1e-6)) if abs(phi_ar) < 1 else eps[0]
     for t in range(1, n + burn):
         x[t] = phi_ar * x[t - 1] + eps[t]
     return x[burn:]
@@ -186,6 +185,7 @@ def arfima_1_d_0(
 # ---------------------------------------------------------------------------
 # 2. Threshold-AR(1) simulator
 # ---------------------------------------------------------------------------
+
 
 def tar1(
     n: int,
@@ -197,7 +197,7 @@ def tar1(
     burn: int = 200,
 ) -> np.ndarray:
     """Threshold AR(1):  x_t = phi_1 x_{t-1} 1{x_{t-1} <= c}
-                                + phi_2 x_{t-1} 1{x_{t-1} > c} + eps_t."""
+    + phi_2 x_{t-1} 1{x_{t-1} > c} + eps_t."""
     total = n + burn
     eps = rng.normal(0.0, sigma, size=total)
     x = np.zeros(total)
@@ -213,10 +213,13 @@ def tar1(
 # as drives the new nulls, for fair seeded comparison)
 # ---------------------------------------------------------------------------
 
-def ar1_surrogate_local(n: int, phi: float, rng: np.random.Generator, sigma: float = 1.0) -> np.ndarray:
+
+def ar1_surrogate_local(
+    n: int, phi: float, rng: np.random.Generator, sigma: float = 1.0
+) -> np.ndarray:
     eps = rng.normal(0.0, sigma, size=n)
     x = np.empty(n)
-    x[0] = eps[0] / np.sqrt(max(1.0 - phi ** 2, 1e-6)) if abs(phi) < 1 else eps[0]
+    x[0] = eps[0] / np.sqrt(max(1.0 - phi**2, 1e-6)) if abs(phi) < 1 else eps[0]
     for t in range(1, n):
         x[t] = phi * x[t - 1] + eps[t]
     return x
@@ -225,6 +228,7 @@ def ar1_surrogate_local(n: int, phi: float, rng: np.random.Generator, sigma: flo
 # ---------------------------------------------------------------------------
 # 4. FP-rate driver
 # ---------------------------------------------------------------------------
+
 
 def fp_rate_for_generator(generator_fn, n_years: int, n_reps: int, seed: int) -> float:
     """Run ``n_reps`` surrogates of length ``n_years`` via ``generator_fn(n, rng)``,
@@ -250,6 +254,7 @@ def fp_rate_for_generator(generator_fn, n_years: int, n_reps: int, seed: int) ->
 # ---------------------------------------------------------------------------
 # 5. Power driver: AR(1) with linearly rising phi
 # ---------------------------------------------------------------------------
+
 
 def ar1_linear_drift(n: int, phi0: float, phi1: float, rng: np.random.Generator) -> np.ndarray:
     phis = np.linspace(phi0, phi1, n)
@@ -278,6 +283,7 @@ def power_at_delta(n_years: int, delta: float, n_reps: int, seed: int) -> float:
 # 6. Validation: ARFIMA autocovariance sanity check
 # ---------------------------------------------------------------------------
 
+
 def _validate_davies_harte() -> None:
     """Sanity-check empirical lag-1..10 ACF for d=0 vs d=0.3."""
     rng = np.random.default_rng(SEED)
@@ -287,17 +293,18 @@ def _validate_davies_harte() -> None:
     acf0 = [float(np.corrcoef(x0[:-k], x0[k:])[0, 1]) for k in range(1, 11)]
     x3 = davies_harte_fgn(n, 0.3, rng)
     acf3 = [float(np.corrcoef(x3[:-k], x3[k:])[0, 1]) for k in range(1, 11)]
-    print("[validate] empirical ACF d=0.0 lags 1..10: " +
-          ", ".join(f"{v:+.3f}" for v in acf0))
-    print("[validate] empirical ACF d=0.3 lags 1..10: " +
-          ", ".join(f"{v:+.3f}" for v in acf3))
-    print(f"[validate] mean |ACF| d=0.0 -> {np.mean(np.abs(acf0)):.3f}  "
-          f"d=0.3 -> {np.mean(np.abs(acf3)):.3f} (should be higher)")
+    print("[validate] empirical ACF d=0.0 lags 1..10: " + ", ".join(f"{v:+.3f}" for v in acf0))
+    print("[validate] empirical ACF d=0.3 lags 1..10: " + ", ".join(f"{v:+.3f}" for v in acf3))
+    print(
+        f"[validate] mean |ACF| d=0.0 -> {np.mean(np.abs(acf0)):.3f}  "
+        f"d=0.3 -> {np.mean(np.abs(acf3)):.3f} (should be higher)"
+    )
 
 
 # ---------------------------------------------------------------------------
 # 7. Main
 # ---------------------------------------------------------------------------
+
 
 def main() -> None:
     print("=" * 78)
@@ -308,16 +315,15 @@ def main() -> None:
 
     # Generator specs: (label, parameter dict, builder)
     specs = [
-        ("AR1",    {"phi": 0.5},
-         lambda n, rng: ar1_surrogate_local(n, 0.5, rng)),
-        ("ARFIMA", {"phi_ar": 0.5, "d": 0.1},
-         lambda n, rng: arfima_1_d_0(n, 0.5, 0.1, rng)),
-        ("ARFIMA", {"phi_ar": 0.5, "d": 0.2},
-         lambda n, rng: arfima_1_d_0(n, 0.5, 0.2, rng)),
-        ("ARFIMA", {"phi_ar": 0.5, "d": 0.3},
-         lambda n, rng: arfima_1_d_0(n, 0.5, 0.3, rng)),
-        ("TAR1",   {"phi_1": 0.3, "phi_2": 0.7, "c": 0.0},
-         lambda n, rng: tar1(n, 0.3, 0.7, 0.0, rng)),
+        ("AR1", {"phi": 0.5}, lambda n, rng: ar1_surrogate_local(n, 0.5, rng)),
+        ("ARFIMA", {"phi_ar": 0.5, "d": 0.1}, lambda n, rng: arfima_1_d_0(n, 0.5, 0.1, rng)),
+        ("ARFIMA", {"phi_ar": 0.5, "d": 0.2}, lambda n, rng: arfima_1_d_0(n, 0.5, 0.2, rng)),
+        ("ARFIMA", {"phi_ar": 0.5, "d": 0.3}, lambda n, rng: arfima_1_d_0(n, 0.5, 0.3, rng)),
+        (
+            "TAR1",
+            {"phi_1": 0.3, "phi_2": 0.7, "c": 0.0},
+            lambda n, rng: tar1(n, 0.3, 0.7, 0.0, rng),
+        ),
     ]
 
     fp_rows: list[dict] = []
@@ -327,13 +333,15 @@ def main() -> None:
             # 1000-surrogate sequence (still deterministic via SEED).
             seed = SEED + 1000 * s_idx + n_years
             rate = fp_rate_for_generator(builder, n_years, N_SURROGATES, seed)
-            fp_rows.append({
-                "surrogate_type": label,
-                "parameters_json": json.dumps(params),
-                "n_years": n_years,
-                "n_reps": N_SURROGATES,
-                "fp_rate_at_alpha_005": rate,
-            })
+            fp_rows.append(
+                {
+                    "surrogate_type": label,
+                    "parameters_json": json.dumps(params),
+                    "n_years": n_years,
+                    "n_reps": N_SURROGATES,
+                    "fp_rate_at_alpha_005": rate,
+                }
+            )
     fp_df = pd.DataFrame(fp_rows)
     OUT_CSV_FP.parent.mkdir(parents=True, exist_ok=True)
     fp_df.to_csv(OUT_CSV_FP, index=False)
@@ -346,22 +354,27 @@ def main() -> None:
     print(pivot.to_string(float_format=lambda x: f"{x:.3f}"))
 
     # --- Validation checks --------------------------------------------------
-    ar1_40 = fp_df[(fp_df["surrogate_type"] == "AR1") &
-                   (fp_df["n_years"] == 40)]["fp_rate_at_alpha_005"].iloc[0]
-    ar1_25 = fp_df[(fp_df["surrogate_type"] == "AR1") &
-                   (fp_df["n_years"] == 25)]["fp_rate_at_alpha_005"].iloc[0]
+    ar1_40 = fp_df[(fp_df["surrogate_type"] == "AR1") & (fp_df["n_years"] == 40)][
+        "fp_rate_at_alpha_005"
+    ].iloc[0]
+    ar1_25 = fp_df[(fp_df["surrogate_type"] == "AR1") & (fp_df["n_years"] == 25)][
+        "fp_rate_at_alpha_005"
+    ].iloc[0]
     mask_d03_40 = (
         (fp_df["surrogate_type"] == "ARFIMA")
         & (fp_df["n_years"] == 40)
         & fp_df["parameters_json"].apply(lambda s: json.loads(s).get("d") == 0.3)
     )
     arfima_d03_40 = fp_df.loc[mask_d03_40, "fp_rate_at_alpha_005"].iloc[0]
-    print("\n[validate] AR(1) phi=0.5 n=40 FP rate = "
-          f"{ar1_40:.3f}  (expected ~0.225 +/- 0.030)")
-    print(f"[validate] AR(1) phi=0.5 n=25 FP rate = {ar1_25:.3f}  "
-          f"(must exceed n=40 value {ar1_40:.3f})")
-    print(f"[validate] ARFIMA d=0.3 n=40 FP rate = {arfima_d03_40:.3f}  "
-          f"(must exceed AR(1) n=40 value {ar1_40:.3f})")
+    print(f"\n[validate] AR(1) phi=0.5 n=40 FP rate = {ar1_40:.3f}  (expected ~0.225 +/- 0.030)")
+    print(
+        f"[validate] AR(1) phi=0.5 n=25 FP rate = {ar1_25:.3f}  "
+        f"(must exceed n=40 value {ar1_40:.3f})"
+    )
+    print(
+        f"[validate] ARFIMA d=0.3 n=40 FP rate = {arfima_d03_40:.3f}  "
+        f"(must exceed AR(1) n=40 value {ar1_40:.3f})"
+    )
     if not (abs(ar1_40 - 0.225) <= 0.030):
         print("WARNING: AR(1) n=40 baseline OUT of ±0.030 band")
     if not (ar1_25 > ar1_40):
@@ -374,12 +387,14 @@ def main() -> None:
     for d_idx, delta in enumerate([0.1, 0.2, 0.3]):
         seed = SEED + 50_000 + 1000 * d_idx
         pw = power_at_delta(40, delta, N_SURROGATES, seed)
-        power_rows.append({
-            "delta_phi": delta,
-            "n_years": 40,
-            "n_reps": N_SURROGATES,
-            "power": pw,
-        })
+        power_rows.append(
+            {
+                "delta_phi": delta,
+                "n_years": 40,
+                "n_reps": N_SURROGATES,
+                "power": pw,
+            }
+        )
     power_df = pd.DataFrame(power_rows)
     power_df.to_csv(OUT_CSV_POWER, index=False)
     print("\nPower (AR(1) with phi linearly rising 0.3 -> 0.3 + delta over 40 yr):")
@@ -395,11 +410,11 @@ def main() -> None:
     for label, params, _ in specs:
         key = (label, json.dumps(params))
         spec_keys.append(key)
-    palette = [WONG["black"], WONG["skyblue"], WONG["blue"],
-               WONG["vermillion"], WONG["green"]]
+    palette = [WONG["black"], WONG["skyblue"], WONG["blue"], WONG["vermillion"], WONG["green"]]
     for (label, pj), colour in zip(spec_keys, palette):
-        sub = fp_df[(fp_df["surrogate_type"] == label) &
-                    (fp_df["parameters_json"] == pj)].sort_values("n_years")
+        sub = fp_df[
+            (fp_df["surrogate_type"] == label) & (fp_df["parameters_json"] == pj)
+        ].sort_values("n_years")
         # Compact legend label
         params = json.loads(pj)
         if label == "AR1":
@@ -408,8 +423,9 @@ def main() -> None:
             leg = f"ARFIMA phi={params['phi_ar']:.1f}, d={params['d']:.1f}"
         else:
             leg = "TAR(1) 0.3/0.7"
-        ax.plot(sub["n_years"], sub["fp_rate_at_alpha_005"], "o-",
-                color=colour, label=leg, lw=1.0, ms=3)
+        ax.plot(
+            sub["n_years"], sub["fp_rate_at_alpha_005"], "o-", color=colour, label=leg, lw=1.0, ms=3
+        )
     ax.axhline(0.05, color="grey", lw=0.7, ls=":")
     ax.set_xlabel("Record length (years)")
     ax.set_ylabel("False-positive rate")
@@ -420,8 +436,15 @@ def main() -> None:
 
     # Panel b: Power vs delta_phi
     ax = axes[1]
-    ax.plot(power_df["delta_phi"], power_df["power"], "o-",
-            color=WONG["blue"], lw=1.0, ms=3, label="AR(1) drift, n=40")
+    ax.plot(
+        power_df["delta_phi"],
+        power_df["power"],
+        "o-",
+        color=WONG["blue"],
+        lw=1.0,
+        ms=3,
+        label="AR(1) drift, n=40",
+    )
     ax.axhline(0.05, color="grey", lw=0.7, ls=":")
     ax.axhline(0.80, color="grey", lw=0.7, ls="--")
     ax.set_xlabel(r"$\Delta\varphi$ (40-yr linear drift)")
@@ -444,12 +467,20 @@ def main() -> None:
         else:
             short = "TAR(1)"
         short_labels.append(short)
-        rates_25.append(fp_df[(fp_df["surrogate_type"] == label) &
-                              (fp_df["parameters_json"] == pj) &
-                              (fp_df["n_years"] == 25)]["fp_rate_at_alpha_005"].iloc[0])
-        rates_40.append(fp_df[(fp_df["surrogate_type"] == label) &
-                              (fp_df["parameters_json"] == pj) &
-                              (fp_df["n_years"] == 40)]["fp_rate_at_alpha_005"].iloc[0])
+        rates_25.append(
+            fp_df[
+                (fp_df["surrogate_type"] == label)
+                & (fp_df["parameters_json"] == pj)
+                & (fp_df["n_years"] == 25)
+            ]["fp_rate_at_alpha_005"].iloc[0]
+        )
+        rates_40.append(
+            fp_df[
+                (fp_df["surrogate_type"] == label)
+                & (fp_df["parameters_json"] == pj)
+                & (fp_df["n_years"] == 40)
+            ]["fp_rate_at_alpha_005"].iloc[0]
+        )
     x = np.arange(len(short_labels))
     w = 0.4
     ax.bar(x - w / 2, rates_25, w, color=WONG["vermillion"], label="n = 25")

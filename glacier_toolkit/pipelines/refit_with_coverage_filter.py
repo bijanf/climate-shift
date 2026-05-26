@@ -60,7 +60,13 @@ def refit_region(areas_path, results_path, threshold_frac: float = 0.30, min_yea
         )
     clean = pd.DataFrame(
         rows,
-        columns=["glac_id", "retreat_rate_km2_per_year", "retreat_p", "retreat_r2", "n_years_clean"],
+        columns=[
+            "glac_id",
+            "retreat_rate_km2_per_year",
+            "retreat_p",
+            "retreat_r2",
+            "n_years_clean",
+        ],
     )
 
     rd = pd.read_csv(results_path, low_memory=False)
@@ -77,9 +83,11 @@ def refit_region(areas_path, results_path, threshold_frac: float = 0.30, min_yea
         "coverage_filter_threshold_frac",
     ]
     drop_cols += [
-        c for c in rd.columns
-        if any(c.startswith(prefix) and (c.endswith("_x") or c.endswith("_y"))
-               for prefix in drop_cols)
+        c
+        for c in rd.columns
+        if any(
+            c.startswith(prefix) and (c.endswith("_x") or c.endswith("_y")) for prefix in drop_cols
+        )
     ]
 
     # Preserve the *raw* (pre-refit) slope before stripping the column.
@@ -89,7 +97,9 @@ def refit_region(areas_path, results_path, threshold_frac: float = 0.30, min_yea
         # Already preserved on a prior run — keep it.
         pass
 
-    merged = rd.drop(columns=[c for c in drop_cols if c in rd.columns and c != "retreat_rate_km2_per_year_raw"])
+    merged = rd.drop(
+        columns=[c for c in drop_cols if c in rd.columns and c != "retreat_rate_km2_per_year_raw"]
+    )
     merged = merged.merge(clean, on="glac_id", how="inner")
     merged["coverage_filter_threshold_frac"] = threshold_frac
     return merged

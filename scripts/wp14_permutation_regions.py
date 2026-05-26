@@ -168,9 +168,7 @@ def main() -> None:
     print(f"[wp14] Running {N_PERMUTATIONS} permutations (seed = {SEED})")
     for i in range(N_PERMUTATIONS):
         rng.shuffle(perm_codes)  # in-place permutation of labels
-        spread, _ = regional_rho_spread(
-            perm_codes, delta_ar1, frac_loss, unique_codes, counts
-        )
+        spread, _ = regional_rho_spread(perm_codes, delta_ar1, frac_loss, unique_codes, counts)
         null_spreads[i] = spread
         if (i + 1) % 1000 == 0:
             print(f"    permutation {i + 1}/{N_PERMUTATIONS}")
@@ -211,7 +209,7 @@ def main() -> None:
         },
         "min_glaciers_per_region": MIN_GLACIERS_PER_REGION,
         "n_regions": len(unique_codes),
-        "n_glaciers": int(len(df)),
+        "n_glaciers": len(df),
         "seed": SEED,
         "test_statistic_definition": "max(regional Spearman rho) - min(regional Spearman rho)",
     }
