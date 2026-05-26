@@ -64,14 +64,32 @@ def refit_region(areas_path, results_path, threshold_frac: float = 0.30, min_yea
     )
 
     rd = pd.read_csv(results_path, low_memory=False)
-    # Preserve original slope as *_raw
-    rd["retreat_rate_km2_per_year_raw"] = rd["retreat_rate_km2_per_year"]
-    # Merge cleaned slopes over original columns
-    merged = rd.drop(
-        columns=[
-            c for c in ["retreat_rate_km2_per_year", "retreat_p", "retreat_r2"] if c in rd.columns
-        ]
-    )
+
+    # If a previous refit pass left its own outputs (and possible
+    # pandas-suffixed duplicates) in the CSV, strip them all before merging.
+    # Otherwise the next merge collides on suffixes (e.g. n_years_clean_x).
+    drop_cols = [
+        "retreat_rate_km2_per_year",
+        "retreat_rate_km2_per_year_raw",
+        "retreat_p",
+        "retreat_r2",
+        "n_years_clean",
+        "coverage_filter_threshold_frac",
+    ]
+    drop_cols += [
+        c for c in rd.columns
+        if any(c.startswith(prefix) and (c.endswith("_x") or c.endswith("_y"))
+               for prefix in drop_cols)
+    ]
+
+    # Preserve the *raw* (pre-refit) slope before stripping the column.
+    if "retreat_rate_km2_per_year" in rd.columns:
+        rd = rd.assign(retreat_rate_km2_per_year_raw=rd["retreat_rate_km2_per_year"])
+    elif "retreat_rate_km2_per_year_raw" in rd.columns:
+        # Already preserved on a prior run — keep it.
+        pass
+
+    merged = rd.drop(columns=[c for c in drop_cols if c in rd.columns and c != "retreat_rate_km2_per_year_raw"])
     merged = merged.merge(clean, on="glac_id", how="inner")
     merged["coverage_filter_threshold_frac"] = threshold_frac
     return merged
