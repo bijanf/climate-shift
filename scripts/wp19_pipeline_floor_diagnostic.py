@@ -48,7 +48,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from glacier_toolkit.analyze import resilience_mass as rm
 
-# Springer Nature matplotlib recipe (per user-global CLAUDE.md).
+# Springer Nature matplotlib recipe.
 plt.rcParams.update(
     {
         "font.family": "sans-serif",
