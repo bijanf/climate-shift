@@ -8,7 +8,7 @@ build-backend = "hatchling.build"
 [project]
 name = "glacier-toolkit"
 version = "0.1.0"
-description = "Global glacier retreat monitoring toolkit — satellite analysis, GLOF risk, and Instagram-ready visualizations for any glacier on Earth"
+description = "Reproducibility codebase for the Holocene-departure glacier-mass-loss analysis (Fallah, NC submission). Per-region satellite area pipeline, AR1/CSD diagnostics, and figure builders for manuscript v2."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -21,11 +21,13 @@ keywords = [
     "remote-sensing",
     "satellite",
     "landsat",
-    "sentinel-2",
-    "glof",
     "cryosphere",
     "earth-observation",
     "ndsi",
+    "critical-slowing-down",
+    "ar1",
+    "holocene",
+    "paleoclimate",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -69,6 +71,11 @@ geo = [
 gee = [
     "earthengine-api>=0.1.380",
 ]
+paper = [
+    # LaTeX-rendering and PDF figure dependencies used by scripts/make_fig_*.py
+    "seaborn>=0.13",
+    "statsmodels>=0.14",
+]
 dev = [
     "ruff>=0.4",
     "mypy>=1.10",
@@ -78,7 +85,7 @@ dev = [
     "pytest-xdist>=3.5",
 ]
 all = [
-    "glacier-toolkit[geo,gee,dev]",
+    "glacier-toolkit[geo,gee,paper,dev]",
 ]
 
 [project.urls]
@@ -87,14 +94,11 @@ Repository = "https://github.com/bijanf/climate-shift"
 Issues = "https://github.com/bijanf/climate-shift/issues"
 
 [project.scripts]
-glacier-analyze = "glacier_toolkit.pipelines.run_single_glacier:main"
-glacier-overview = "glacier_toolkit.pipelines.run_global_overview:main"
-glacier-glof = "glacier_toolkit.pipelines.run_andes_glof:main"
-glacier-social = "glacier_toolkit.pipelines.run_social_post:main"
+# Console entry points used by the manuscript pipeline
 glacier-paper = "glacier_toolkit.pipelines.run_paper:main"
-glacier-sensitivity = "glacier_toolkit.pipelines.run_sensitivity:main"
-glacier-global = "glacier_toolkit.pipelines.run_global:main"
 glacier-nc-paper = "glacier_toolkit.pipelines.run_nc_paper:main"
+glacier-global = "glacier_toolkit.pipelines.run_global:main"
+glacier-sensitivity = "glacier_toolkit.pipelines.run_sensitivity:main"
 glacier-interval-analysis = "glacier_toolkit.pipelines.run_interval_analysis:main"
 glacier-multipathway-analysis = "glacier_toolkit.pipelines.run_multipathway_analysis:main"
 glacier-sign-flip-validation = "glacier_toolkit.pipelines.run_sign_flip_validation:main"
