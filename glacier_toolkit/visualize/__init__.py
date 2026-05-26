@@ -1,1 +1,1 @@
-"""Visualization: Instagram slides, ghost-ice overlays, global dashboards."""
+"""Manuscript figure helpers: paper_figures, scale_figures."""
