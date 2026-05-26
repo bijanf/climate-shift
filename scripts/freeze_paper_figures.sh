@@ -48,6 +48,7 @@ si_figs_flat=(
     figS_feedback_chain.pdf
     figS_multimetric.pdf
     figS_iconic_collage.pdf
+    fig_retreat_distribution.pdf
 )
 
 # Supplementary figures that live in subdirectories of SRC

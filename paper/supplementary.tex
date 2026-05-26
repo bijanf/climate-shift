@@ -1685,6 +1685,77 @@ statistics for a CSD claim --- the window-ratio criterion rules
 out that interpretation regardless of the spatial coherence.
 
 % ─────────────────────────────────────────────────────────────────────────────
+\section{Distribution of per-glacier fractional area loss
+    (bistable-attractor falsification)}
+\label{sec:retreat_distribution}
+
+A bistable-attractor model of glacier collapse predicts two
+well-separated modes in the per-glacier distribution of fractional
+area loss: a `still-tracking-climate' bulk near low loss and a
+`terminal-collapse' lobe near high loss, with a forbidden zone
+between them.  We test this prediction directly on the
+Landsat-derived per-glacier area record by computing
+$\mathrm{frac\_loss}_i = 1 - A_{2024,i}/A_{1990,i}$ for every
+glacier with valid endpoint areas in both years
+($n = 29{,}438$ across 14 RGI regions; computed in
+\texttt{scripts/make\_fig\_retreat\_distribution.py}).  The
+canonical unimodality test is Hartigan's dip statistic
+\citep{HartiganHartigan1985}; we report Ashman's $D$ and
+$\Delta\mathrm{BIC} = \mathrm{BIC}(2) - \mathrm{BIC}(1)$ from a
+Gaussian-mixture fit for completeness, with the caveat that both
+are inflated by right-skewness when applied to a heavy-tailed
+unimodal distribution.
+
+All six Holocene-departure (Exit) regions are statistically
+unimodal under the Hartigan dip test (worst Exit $p = 0.37$ in
+Alaska; largest Exit dip $d = 0.0099$ in Svalbard).  Three smaller,
+non-Exit regions (South Asia East, Central Europe, Iceland) reject
+unimodality at $p < 0.05$, but at modest dip values consistent with
+mixed populations of differently-sized glaciers rather than a
+bistable retreat regime.  The global distribution
+(Fig.~\ref{fig:retreat_distribution}a) shows a single mode near
+zero loss with a continuous fat positive tail; the bistable
+prediction is therefore not supported in the regions where the
+Holocene-departure signature is concentrated.
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_retreat_distribution.pdf}
+\caption{\textbf{Per-glacier fractional area loss, 1990--2024, is
+right-skewed unimodal in every Holocene-departure region.}
+\textbf{a}, Global histogram (50 bins, density-normalised) of
+$1 - A_{2024}/A_{1990}$ across $n = 29{,}438$ glaciers with
+Landsat coverage in both endpoint years.  Black, kernel-density
+estimate (Gaussian, bandwidth 0.05); vermilion, best-fit
+one-component Gaussian mixture; blue dashed, two-component
+Gaussian mixture.  Bistable-attractor models predict two
+well-separated modes with a forbidden zone between them; the
+global distribution shows instead a single mode near zero loss
+and a continuous fat positive tail.  The Hartigan dip statistic
+is $d = 0.0040$ ($p = 0.003$): with $n > 29{,}000$ the test
+reaches significance at a dip value two orders of magnitude
+smaller than that observed for hard bimodal mixtures, so the
+rejection of strict unimodality reflects mild tail irregularity
+rather than a second attractor.  Ashman's $D = 1.97$ and
+$\Delta\mathrm{BIC} = -14{,}056$ are reported for completeness but
+are inflated by skewness when applied to a right-skewed unimodal
+distribution and are not reliable bimodality tests in this
+setting.  \textbf{b}, Per-region violin plots ordered by median
+loss; vertical bar marks the interquartile range and the white
+dot the median.  Dark blue, the six Exit regions (Alaska, Arctic
+Canada North, Arctic Canada South, Greenland Periphery, Svalbard,
+Low Latitudes / Tropical Andes); orange, the Scandinavia
+counter-example; grey, the remaining regions.  All six Exit
+regions are statistically unimodal under the Hartigan dip test
+(worst Exit $p = 0.37$ in Alaska; largest Exit dip $d = 0.0099$
+in Svalbard).  Three smaller regions reject unimodality at
+$p < 0.05$ (South Asia East, Central Europe, Iceland); none are
+Exit regions.  Data source: per-glacier Landsat endpoint areas
+from \texttt{global\_results\_combined.csv} (see Methods).}
+\label{fig:retreat_distribution}
+\end{figure}
+
+% ─────────────────────────────────────────────────────────────────────────────
 \bibliographystyle{naturemag}
 \bibliography{references}
 
