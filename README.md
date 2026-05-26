@@ -19,6 +19,7 @@ Everything needed to reproduce the figures, tables, and statistical claims in `p
 | Path | Role |
 |------|------|
 | [`paper/manuscript_v2.tex`](paper/manuscript_v2.tex) · [`paper/manuscript_v2.pdf`](paper/manuscript_v2.pdf) | Submission-ready manuscript and bibliography (`paper/references.bib`). |
+| [`paper/supplementary.tex`](paper/supplementary.tex) · [`paper/supplementary.pdf`](paper/supplementary.pdf) | Supplementary Information (39 pp): Pettitt sensitivity, ARFIMA / threshold-AR surrogates, per-region τ_R, Hugonnet 2021 wall-to-wall validation, permutation null, neighbour concordance, ERA5-Land SEB-controlled partial-ρ. |
 | [`glacier_toolkit/`](glacier_toolkit/) | Installable Python package implementing the per-glacier and per-region satellite pipeline (NDSI classification, area time series, multivariate controls, partial Spearman, AR1/CSD, surrogate tests, Hugonnet 2021 validation, ERA5-Land SEB extraction). |
 | [`scripts/`](scripts/) | One-shot analysis pipelines (`wp4_*.py` – `wp26_*.py`) and figure builders (`make_fig*.py`). Each script is idempotent and self-contained. |
 | [`tests/`](tests/) | 175 pytest tests covering the analysis modules and the coverage-filter refit pipeline. No network required. |
@@ -45,9 +46,11 @@ python scripts/make_fig_resilience_phaseportrait.py
 python scripts/make_fig_committed_cone.py
 python scripts/make_fig_holocene_departure.py
 
-# 3. Compile the manuscript
+# 3. Compile the manuscript and SI
 cd paper && pdflatex manuscript_v2.tex && bibtex manuscript_v2 \
-         && pdflatex manuscript_v2.tex && pdflatex manuscript_v2.tex
+         && pdflatex manuscript_v2.tex && pdflatex manuscript_v2.tex \
+         && pdflatex supplementary.tex && bibtex supplementary \
+         && pdflatex supplementary.tex && pdflatex supplementary.tex
 ```
 
 ### Figure → script mapping
