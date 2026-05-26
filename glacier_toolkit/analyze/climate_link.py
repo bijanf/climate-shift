@@ -26,6 +26,7 @@ Usage
 
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -38,8 +39,14 @@ from ..config import BOOTSTRAP_N, BOOTSTRAP_SEED, CI_LEVEL, PROJECT_ROOT
 CRU_TS_TMX = PROJECT_ROOT / "data" / "cru_ts4.09.1901.2024.tmx.dat.nc"
 
 
+@lru_cache(maxsize=4)
 def _load_cru_dataset(path=None):
-    """Load the CRU TS netCDF dataset (cached after first call)."""
+    """Load the CRU TS netCDF dataset (cached after first call).
+
+    LRU-cached: subsequent calls in the same Python process reuse the open
+    handle instead of paying the file-open cost (~0.5–1 s) on every glacier.
+    Critical when extracting climate for 10k+ glaciers in a single run.
+    """
     if path is None:
         path = CRU_TS_TMX
     path = Path(path)
@@ -118,7 +125,8 @@ def extract_local_temperature(
         .reset_index()
     )
 
-    ds.close()
+    # Do NOT close ds — it is shared via lru_cache so subsequent glacier
+    # extractions can reuse the open handle without re-reading the file.
     return annual
 
 

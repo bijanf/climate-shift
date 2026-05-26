@@ -28,6 +28,7 @@ For a region (e.g. Central Europe with ~900 glaciers), it's minutes.
 
 from __future__ import annotations
 
+import concurrent.futures
 import time
 from pathlib import Path
 
@@ -39,6 +40,32 @@ from .landsat import (
     _best_sensor_for_year,
     _get_ee,
 )
+
+
+# Per-batch wall-clock cap on GEE getInfo() calls.  Without this, Google
+# can silently drop the connection and Python blocks on the dead socket
+# forever (we hit this on Alaska and Greenland — multi-hour hangs).
+GEE_BATCH_TIMEOUT_S = 300
+
+
+def _call_with_timeout(fn, timeout_s):
+    """Run ``fn()`` in a worker thread with a wall-clock timeout.
+
+    On timeout, raises ``TimeoutError`` immediately so the outer
+    ``_process_batch_with_retry`` catches it and either splits the batch
+    or marks it failed.  The worker thread is left to die naturally —
+    Python cannot interrupt a blocked socket read, but ``shutdown(wait=False)``
+    means we don't wait for it; TCP keepalive eventually frees the socket.
+    """
+    ex = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        future = ex.submit(fn)
+        try:
+            return future.result(timeout=timeout_s)
+        except concurrent.futures.TimeoutError as exc:
+            raise TimeoutError(f"GEE getInfo() exceeded {timeout_s}s") from exc
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
 
 
 def _build_annual_ice_image(year, season_months, ndsi_threshold=0.40):
@@ -151,7 +178,7 @@ def compute_glacier_areas_for_year(
         return feature.set("ice_area_m2", result.get("ice"))
 
     reduced = glacier_features.map(reduce_one)
-    raw = reduced.getInfo()
+    raw = _call_with_timeout(lambda: reduced.getInfo(), timeout_s=GEE_BATCH_TIMEOUT_S)
 
     rows = []
     for feat in raw.get("features", []):
@@ -285,7 +312,10 @@ def _process_batch_with_retry(ee, batch, year, season_months, ndsi_threshold):
         msg = str(exc)
         is_payload = "payload size" in msg or "10485760" in msg
         is_too_many = "more than" in msg or "limit" in msg.lower()
-        if (is_payload or is_too_many) and len(batch) > 1:
+        is_timeout = isinstance(exc, TimeoutError) or "exceeded" in msg.lower()
+        if (is_payload or is_too_many or is_timeout) and len(batch) > 1:
+            if is_timeout:
+                print(f"      batch of {len(batch)} TIMED OUT — splitting")
             mid = len(batch) // 2
             return _process_batch_with_retry(
                 ee, batch[:mid], year, season_months, ndsi_threshold

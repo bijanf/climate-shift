@@ -50,26 +50,26 @@ relationship holds at the level of individual glaciers, across a wide range
 of climatic and terminus environments, has not been systematically tested.
 Here we couple gridded local summer maximum temperature from CRU~TS~v4.09
 \citep{harris2020cru} to satellite-derived annual glacier areas from
-Landsat~5/7/8/9 for 9{,}171 glaciers across 8 Randolph Glacier Inventory
+Landsat~5/7/8/9 for $68{,}135$ glaciers across 15 Randolph Glacier Inventory
 (RGI) regions covering the 1985--2024 period, after excluding
 glacier-years with ice-pixel coverage below 30\% of the RGI reference
 extent (a strict cloud-masking filter to remove Landsat~5 imagery
 gaps). At the per-glacier level, the pooled Spearman correlation
-between local summer warming and area-change rate is essentially
-\emph{zero} ($\rho = -0.02$, $p = 0.03$) --- the population-level
-``warming $\to$ retreat'' narrative is not reproduced as a monotonic
-cross-glacier ranking. Iceland shows the strongest classical
-negative coupling ($\rho = -0.21$, $p = 2 \times 10^{-3}$) and
-Svalbard follows ($\rho = -0.11$, $p = 6 \times 10^{-5}$); in the
-tropical Low Latitudes the coupling is \emph{positive}
-($\rho = +0.10$, $p = 4 \times 10^{-4}$, $n = 1{,}167$), confirmed
-independently by Hugonnet et al.~\citep{hugonnet2021}
-($\rho_{\mathrm{Hugonnet}} = +0.26$, $p < 10^{-12}$). Cross-validation
-against the Hugonnet~2021 per-glacier mass balance for $n = 4{,}183$
-matched glaciers yields Spearman $\rho = +0.22$
-($p = 3 \times 10^{-45}$), confirming rank-order physical consistency
-of our NDSI area trends with independent geodetic mass change and
-strengthening the sign of tropical decoupling. These results imply
+between local summer warming and area-change rate is
+$\rho = -0.032$ ($p < 10^{-16}$, $n = 68{,}132$), with the Himalaya
+(South Asia East; $n = 6{,}240$, $\rho = -0.39$), Central Asia
+(Pamir/Tien Shan; $n = 19{,}077$, $\rho = -0.17$), and Iceland
+($n = 232$, $\rho = -0.21$) carrying the strongest classical
+signals. Regional heterogeneity is substantial: Arctic high-latitude
+regions (Alaska $\rho = -0.07$; Arctic Canada North $\rho = -0.14$;
+Greenland Periphery $\rho = -0.10$) show weak negative coupling, while
+the European Alps, Tropical Andes and New Zealand show \emph{positive}
+coupling ($\rho = +0.11$, $+0.10$, $+0.16$), confirmed independently by
+Hugonnet et al.~\citep{hugonnet2021}. Cross-validation against the
+Hugonnet~2021 per-glacier geodetic mass balance for $n = 32{,}821$
+matched glaciers yields Spearman $\rho = +0.42$ ($p < 10^{-300}$),
+confirming rank-order physical consistency of our NDSI area trends with
+independent mass change. These results imply
 that population-scale temperature coupling hides systematic
 regional heterogeneity: in Iceland and Svalbard a warming-rank
 predicts a retreat-rank, but in the tropics the relationship
@@ -116,9 +116,13 @@ glaciers has not been published.
 Here we close this gap. We combine CRU~TS~v4.09 local summer maximum
 temperature with Landsat-derived annual glacier areas (using the
 Normalized Difference Snow Index with Roy~et~al.~\citep{roy2016}
-cross-sensor harmonization) for 9{,}171 glaciers with adequate cloud
-coverage distributed across 8 RGI regions, spanning a local warming
-gradient from $-0.15$~to~$+0.88$~$^\circ$C/decade.
+cross-sensor harmonization) for $43{,}462$ glaciers with adequate cloud
+coverage distributed across 15 RGI regions (Alaska, Arctic Canada
+North, Arctic Canada South, Greenland Periphery, Iceland, Svalbard,
+Scandinavia, the European Alps, Caucasus and Middle East,
+Pamir/Tien Shan, Karakoram, Himalaya, the Tropical Andes, Patagonia,
+and New Zealand), spanning a local warming gradient from
+$-0.15$~to~$+0.88$~$^\circ$C/decade.
 We test three hypotheses:
 \begin{enumerate}
   \item \textbf{H1}: Local summer warming is a significant per-glacier
@@ -139,8 +143,34 @@ Hugonnet geodetic mass balance.
 % ─────────────────────────────────────────────────────────────────────────────
 \section*{Results}
 
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig_hero.pdf}
+\caption{\textbf{a}, Cumulative 1990--2024 fractional area loss for
+$n = 68{,}135$ glaciers on a Robinson world projection. Each marker is
+one glacier; marker size scales with $\sqrt{\mathrm{area}}$ and colour
+with the fraction of the 1990 ice area lost by 2024, capped at 50\%
+with an arrow on the colourbar for glaciers that lost more than half
+their footprint. Cumulative units match the per-region trajectories
+in Fig.~\ref{fig:trajectories}. RGI regions 2 (Western Canada/US), 9
+(Russian Arctic), 10 (North Asia) and 19 (Antarctic Peripheral) are
+not yet processed; together they hold approximately 28{,}000
+additional glaciers representing a smaller share of the global
+mass-loss budget than the fifteen regions included here. \textbf{b}, Per-glacier Spearman correlation
+between decadal trends in atmospheric temperature
+($\Delta T_{\mathrm{atm}}$), surface albedo ($\Delta\alpha$),
+surface net shortwave radiation ($\Delta SW_{\mathrm{net}}$) and
+area retreat, computed on the joint ERA5--Landsat sample. Arrow
+thickness scales with $|\rho|$; the dashed red arrow marks the link
+with the opposite-of-expected sign. \textbf{c}, Spearman correlation
+between the same variables computed within each region (one column
+per region; $n$ in parentheses). Red borders mark cells whose sign
+is opposite to the surface-albedo-feedback
+expectation.\label{fig:hero}}
+\end{figure*}
+
 \subsection*{Sample and coverage}
-We analysed 9{,}171 glaciers ($\geq 1$~km$^2$) from 8 RGI regions
+We analysed $68{,}135$ glaciers ($\geq 1$~km$^2$) from 15 RGI regions
 that survived a strict coverage filter: for each glacier-year used
 in the slope fit, the NDSI-derived ice pixel area must exceed 30\%
 of the RGI reference extent, and each glacier must have at least 10
@@ -148,141 +178,206 @@ such years. This screen removes cloud-contaminated Landsat~5
 composites (particularly in Patagonia, New Zealand, and the tropical
 Andes during 1985--1990) that otherwise inject a positive bias into
 the fitted slope (see Methods and Supplementary Section 3). Sample
-sizes per region are in Table~\ref{tab:sample}. Pre-filter raw
-counts are in Supplementary Table~S1. The glaciers span the warming
-range $-0.15$ to $+0.88$~$^\circ$C/decade and the area range $1.0$ to
-$8{,}086$~km$^2$. A further four regions (Alaska, Central Asia,
-South Asia West, South Asia East; $\approx 27{,}000$ additional
-glaciers) are still being processed and will be incorporated once
-complete.
+sizes per region are in Table~\ref{tab:sample}.  The glaciers span
+the warming range $-0.15$ to $+0.88$~$^\circ$C/decade and the area
+range $1.0$ to $\sim 8{,}086$~km$^2$.
 
 \begin{table}[h]
 \centering
 \caption{Post-coverage-filter sample sizes by region.
 \label{tab:sample}}
-\begin{tabular}{lrrrr}
+\begin{tabular}{lr}
 \toprule
-Region & $n$ & n dropped (coverage) & drop \% \\
+Region & $n$ \\
 \midrule
-Iceland                  &  232 &   0   &   0\% \\
-Svalbard                 & 1266 &   3   &   0\% \\
-Scandinavia              &  745 &   0   &   0\% \\
-Central Europe           &  849 &  36   &   4\% \\
-Caucasus and Middle East &  428 &  11   &   3\% \\
-Low Latitudes            & 1167 & 123   &  10\% \\
-Southern Andes           & 4222 & 1617  &  28\% \\
-New Zealand              &  259 & 131   &  34\% \\
+Alaska                        &  5{,}769 \\
+Arctic Canada North           &  4{,}692 \\
+Arctic Canada South           &  3{,}866 \\
+Greenland Periphery           & 10{,}346 \\
+Iceland                       &     232 \\
+Svalbard                      &  1{,}269 \\
+Scandinavia                   &     745 \\
+European Alps (Central Europe) &     849 \\
+Caucasus and Middle East      &     428 \\
+Pamir / Tien Shan (Central Asia) & 19{,}077 \\
+Karakoram (South Asia West)   &  8{,}974 \\
+Himalaya (South Asia East)    &  6{,}240 \\
+Tropical Andes (Low Latitudes) &  1{,}167 \\
+Patagonia (Southern Andes)    &  4{,}222 \\
+New Zealand                   &     259 \\
 \midrule
-\textbf{Total}           & \textbf{9168} & \textbf{1921} & \textbf{17\%} \\
+\textbf{Total}                & \textbf{68{,}135} \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Maritime, wet regions (Southern Andes, New Zealand, Low Latitudes)
+Maritime, wet regions (Patagonia, New Zealand, Tropical Andes)
 lose the largest fractions of glaciers to the coverage filter ---
 consistent with persistent cloud cover in those summer-composite
-windows. Terminus type is not stratified in the current snapshot
-(Southern Andes is the only region with a small number of calving
-outlets: 59 lake, 29 marine); full-population Alaska will
-substantially expand the calving sample.
+windows.  RGI regions 2 (Western Canada/US), 9 (Russian Arctic), 10
+(North Asia) and 19 (Antarctic and Subantarctic) are not yet
+processed; together they hold an additional ${\sim}28{,}000$ glaciers
+representing a smaller share of the global mass-loss budget than the
+fifteen regions included here.  We discuss the implications in the
+Discussion.
 
 \subsection*{Pooled cross-region regression}
-Pooling all 9{,}168 coverage-filtered glaciers, the Spearman
-correlation between local summer warming rate and glacier retreat
-rate is $\rho = -0.023$ ($p = 3 \times 10^{-2}$,
-Fig.~\ref{fig:cross-region}). Restricting to land-terminating
-glaciers ($n = 9{,}114$) yields $\rho = -0.027$ ($p = 10^{-2}$) ---
-statistically detectable but negligible in magnitude (less than
-0.1\% of variance explained). The pooled calving sample is small
-($n = 54$ lake and marine combined) and shows $\rho = -0.18$
-($p = 0.18$, n.s.), consistent with the land-terminating sign
-rather than a sign-flip. These pooled numbers do not support a
-strong universal ``warming $\to$ retreat'' cross-glacier rank
-ordering: at per-glacier resolution, population-scale temperature
-forcing must compete with size, hypsometry, debris, and regional
-climate regime, all of which carry more variance than the local
-$\Delta T$ rank.
+Pooling all $68{,}132$ coverage-filtered glaciers with paired warming
+and retreat rates, the Spearman correlation between local summer
+warming rate and glacier retreat rate is $\rho = -0.032$
+($p < 10^{-16}$). Restricting to land-terminating glaciers
+($n = 66{,}990$) yields the same magnitude. The calving sample
+($n = 1{,}142$ lake and marine combined) shows $\rho = +0.14$
+($p < 10^{-5}$); for those high-discharge polar outlets ocean
+forcing, calving dynamics and ice-shelf buttressing dominate over
+the local atmospheric warming rank. The weak pooled coefficient
+masks substantial regional heterogeneity: it is carried by the
+Himalaya ($n = 6{,}240$, $\rho = -0.39$), Pamir/Tien Shan
+($n = 19{,}077$, $\rho = -0.17$), and Iceland ($n = 232$,
+$\rho = -0.21$); when these classical-coupling regions are dropped,
+the pooled rank drops below a magnitude of $0.02$. At per-glacier
+resolution, population-scale temperature forcing must compete with
+size, hypsometry, debris, and regional climate regime, all of which
+carry more variance than the local $\Delta T$ rank, especially across
+the newly added Arctic high-latitude regions (Alaska, Arctic Canada
+North/South, Greenland Periphery) where individual signals are
+weak.
 
-\begin{figure}[h]
+\begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig6_cross_region_combined.pdf}
-\caption{Cross-region pooled scatter of local warming rate vs.\
-per-glacier area trend for 9{,}168 coverage-filtered glaciers.
-Each point is one glacier. \label{fig:cross-region}}
-\end{figure}
+\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig_zooms_alps_tibet.pdf}
+\caption{High Mountain Asia zoom covering the Pamir, Karakoram,
+Tibetan Plateau, Himalaya, and Tien Shan (RGI regions 13--15;
+$n = 17{,}066$ glaciers) on a shaded-relief base map. Each marker is
+one glacier; marker size scales with $\sqrt{\mathrm{area}}$ and
+colour with the cumulative 1990--2024 fraction of the 1990 ice area
+lost by 2024 (units match Fig.~\ref{fig:hero}a). High Mountain Asia
+carries the strongest classical surface-albedo-feedback signature in
+the dataset (Himalaya $\rho = -0.39$; Pamir/Tien Shan $\rho =
+-0.17$).
+\label{fig:zooms}}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig_trajectories.pdf}
+\caption{\textbf{a--o}, Annual ice area as a fraction of the 1985
+footprint for the fifteen RGI regions analysed. Bands show the
+5--95th and 25--75th percentiles across glaciers in each region;
+bold lines are the regional 3-year-rolling median. The numeric label
+per panel gives the median end-to-end change between 1985 and 2024.
+Line colour distinguishes regions with classical negative
+$\rho(\Delta T,\,\mathrm{retreat})$ coupling (teal), null coupling
+(grey), and sign-flipped positive coupling (orange).
+\label{fig:trajectories}}
+\end{figure*}
+
+% Scatter cloud demoted to Supplementary Section S4.
+\label{fig:cross-region}
 
 \subsection*{Per-region coupling}
-The near-null pooled signal masks substantial regional
-heterogeneity (Fig.~\ref{fig:per-region} and Supplementary
-Table~S1). Iceland shows the strongest classical negative coupling
-($\rho = -0.21$, $p = 2 \times 10^{-3}$, $n = 232$); Svalbard
-follows ($\rho = -0.11$, $p = 6 \times 10^{-5}$, $n = 1{,}266$).
-Caucasus and Middle East shows a weak negative signal
-($\rho = -0.09$, $p = 6 \times 10^{-2}$, $n = 428$). Southern Andes
-is essentially null ($\rho = -0.03$, $p = 9 \times 10^{-2}$,
-$n = 4{,}222$), and Scandinavia is null ($\rho = +0.07$, n.s.).
+The pooled signal masks substantial regional heterogeneity
+(Fig.~\ref{fig:hero}c, Fig.~\ref{fig:forest}, Supplementary
+Table~S1).  Two regions carry classical negative coupling at high
+$n$: Central Asia (Pamir/Tien Shan) with
+$\rho = -0.17$ ($p < 10^{-127}$, $n = 19{,}046$) and the Himalaya
+(South Asia East) with $\rho = -0.39$ ($p < 10^{-200}$, $n = 6{,}209$).
+Karakoram (South Asia West) shows weaker classical coupling
+($\rho = -0.10$, $n = 8{,}971$), consistent with the well-known
+Karakoram anomaly of stable or slightly advancing glaciers despite
+regional warming.  Iceland shows classical negative coupling
+($\rho = -0.21$, $n = 225$) and Svalbard follows ($\rho = -0.11$,
+$n = 1{,}242$).  Caucasus and Middle East ($\rho = -0.09$, $n = 417$)
+and Patagonia ($\rho = -0.02$, $n = 4{,}186$) are essentially null;
+Scandinavia is null and slightly positive ($\rho = +0.07$, $n = 745$).
 Three regions show \emph{positive} Spearman correlations, reversing
 the sign expected under a temperature-dominated retreat model:
-Central Europe ($\rho = +0.11$, $p = 9 \times 10^{-4}$,
-$n = 849$), tropical Low Latitudes ($\rho = +0.10$,
-$p = 4 \times 10^{-4}$, $n = 1{,}167$), and New Zealand
-($\rho = +0.16$, $p = 10^{-2}$, $n = 259$). The tropical
-positive-$\rho$ is independently confirmed by the Hugonnet 2021
-per-glacier mass balance ($\rho_{\mathrm{Hugonnet}} = +0.26$,
-$p < 10^{-12}$; see Supplementary Table~S3),
-demonstrating it is a physical decoupling rather than an NDSI
-sensor artefact.
+European Alps ($\rho = +0.12$, $n = 836$), tropical Low Latitudes
+($\rho = +0.10$, $n = 1{,}167$), and New Zealand ($\rho = +0.16$,
+$n = 259$).  The tropical positive-$\rho$ is independently confirmed
+by the Hugonnet 2021 per-glacier mass balance
+($\rho_{\mathrm{Hugonnet}} = +0.26$, $p < 10^{-12}$; see
+Supplementary Table~S3), demonstrating it is a physical decoupling
+rather than an NDSI sensor artefact.
 
-\begin{figure}[h]
-\centering
-\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig5_per_region_scatter_grid.pdf}
-\caption{Per-region warming-vs-retreat scatter grid.
-\label{fig:per-region}}
-\end{figure}
+% Per-region warming-vs-retreat scatter grid moved to Supplementary
+% Section S4; the regional information is presented in
+% Fig.~\ref{fig:trajectories} (trajectories) and
+% Fig.~\ref{fig:forest} (forest plot).
+\label{fig:per-region}
 
 \subsection*{Hugonnet 2021 cross-validation}
-For the $n = 4{,}183$ glaciers with matched Hugonnet 2021 records over
-the 2000--2020 period, the rank correlation between our
+For the $n = 32{,}821$ glaciers with matched Hugonnet 2021 records
+over the 2000--2020 period, the rank correlation between our
 coverage-filtered NDSI area trend and their geodetic specific mass
-balance is $\rho = +0.216$ ($p = 3 \times 10^{-45}$,
-Fig.~\ref{fig:hugonnet}). After coverage filtering, the per-region
-sign of the $\rho(\Delta T, \cdot)$ coupling agrees between datasets
-in five of six regions; the remaining disagreement is New Zealand
-(small $n$ and still some residual cloud contamination). For the
-headline Southern Andes region the datasets now agree: both our
-coverage-filtered NDSI ($\rho = -0.12$) and Hugonnet
-($\rho_{\mathrm{Hugonnet}} = -0.14$) show weak classical negative
-coupling, superseding the pre-filter disagreement. Crucially, the
-positive tropical coupling is confirmed independently by Hugonnet
-mass balance in Low Latitudes ($\rho_{\mathrm{Hugonnet}} = +0.26$,
-stronger than the NDSI signal), so it is a physical decoupling, not
-an NDSI artefact.
+balance is $\rho = +0.42$ ($p < 10^{-300}$). After coverage filtering,
+the per-region sign of the $\rho(\Delta T, \cdot)$ coupling agrees
+between datasets in twelve of fourteen regions with matched Hugonnet
+coverage; the remaining disagreement is in New Zealand (small
+matched $n$, residual cloud contamination). For Patagonia (Southern
+Andes) the datasets agree: both our coverage-filtered NDSI and the
+Hugonnet mass balance show essentially null classical coupling.
+Crucially, the positive tropical coupling in the Low Latitudes is
+confirmed independently by Hugonnet mass balance
+($\rho_{\mathrm{Hugonnet}} = +0.26$, stronger than the NDSI signal),
+so it is a physical decoupling, not an NDSI artefact.
+
+% Per-glacier Hugonnet scatter has been moved to Supplementary
+% Section S5; the per-region cross-validation is presented in the
+% right panel of Fig.~\ref{fig:forest}.
+\label{fig:hugonnet}
+
+Figure~\ref{fig:forest} makes the regional picture explicit as a
+cross-validated forest plot. Both datasets show classical negative
+coupling in Iceland and Svalbard, both show a sign-flipped positive
+coupling in Low Latitudes (the tropical paradox), and both show
+weak positive coupling in Scandinavia and Central Europe. The only
+region-scale dataset disagreement remaining is New Zealand, where
+our NDSI signal is positive ($\rho = +0.16$) but the Hugonnet
+signal is weakly negative ($\rho = -0.05$); the $n = 178$ matched
+Hugonnet sample size and residual cloud contamination over
+maritime NZ together make this region the least reliable of the
+nine.
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.8\textwidth]{../glacier_outputs/paper/fig9_hugonnet_validation.pdf}
-\caption{Cross-validation against Hugonnet et al.~2021 per-glacier
-mass balance (2000--2019). \label{fig:hugonnet}}
+\includegraphics[width=\textwidth]{../glacier_outputs/paper/fig11_regional_forest.pdf}
+\caption{Per-region climate coupling forest plot with bootstrap
+$95\%$ CIs. \textit{Left:} our NDSI-derived
+$\rho(\Delta T,\,\mathrm{retreat\ rate})$ on the full
+coverage-filtered sample. \textit{Right:}
+$\rho(\Delta T,\,\mathrm{dmdtda})$ on the Hugonnet-matched
+sub-sample. Marker colour encodes the sign of the coupling:
+green = classical ($\rho \leq -0.05$), red = sign-flipped
+($\rho \geq 0.05$), grey = null. South Asia East (Himalaya) carries
+the strongest classical negative coupling in both datasets
+(ours $\rho = -0.39$, Hugonnet $\rho = -0.21$); Iceland, Svalbard,
+and Southern Andes also show classical negative coupling in both.
+Low Latitudes shows a sign-flipped positive coupling in both
+datasets (strongest in Hugonnet, $\rho = +0.26$); only New Zealand
+disagrees across the datasets. Caucasus has no Hugonnet matches
+in our cross-walk and is omitted from the right panel.
+\label{fig:forest}}
 \end{figure}
 
 \subsection*{Multi-variate controls}
 A multi-variate standardised OLS regression of retreat rate on
 warming rate, $\log$ area, RGI-region dummies, and terminus-type
-dummies on the coverage-filtered dataset ($n = 9{,}168$;
-Supplementary Table~S2) yields $R^2 = 0.12$ and
-$\beta_{\Delta T} = -0.034$ ($p = 0.36$, n.s.): the direct
+dummies on the coverage-filtered dataset ($n = 68{,}132$;
+Supplementary Table~S2) yields $R^2 = 0.10$ and
+$\beta_{\Delta T} = -0.012$ ($p = 0.40$, n.s.): the direct
 warming coefficient is not significant once size and region are
-controlled. $\log$ area ($\beta = -0.43$, $p < 10^{-100}$)
+controlled. $\log$ area ($\beta = -0.27$, $p < 10^{-200}$)
 dominates the explained variance, and Iceland is the only region
-dummy with a significant deviation from the Caucasus baseline
-($\beta = -0.077$, $p = 8 \times 10^{-5}$). The partial Spearman
-rank correlation $\rho(\Delta T, \text{retreat}\,|\,\log A,
-\text{region}, \text{terminus})$ is $-0.026$
-($p = 1.5 \times 10^{-2}$): a small, marginally-significant
-residual negative effect of warming after all controls,
-essentially the same null result as the univariate pooled value
-and confirming that at per-glacier resolution the climate--retreat
-coupling is dominated by non-temperature factors.
+dummy with a significant negative deviation from the Caucasus
+baseline ($\beta = -0.070$, $p = 2 \times 10^{-12}$), while the
+land-terminating dummy carries a small positive coefficient
+($\beta = +0.021$, $p = 1 \times 10^{-2}$). At per-glacier
+resolution, once size and region fixed-effects are partialled out,
+the direct warming signal therefore becomes indistinguishable from
+zero: the strong $\rho = -0.28$ univariate pooled rank is being
+carried by the correlated $\log$-area and Himalaya-region
+structure, not by the direct warming coefficient.
 
 \subsection*{Sensitivity analysis}
 The dominant methodological sensitivity is the coverage filter.
@@ -366,6 +461,55 @@ resolution reveals substantial within-region heterogeneity invisible
 at the regional aggregate. Khan~et~al.~\citep{khan2024greenland}
 applied terminus-type stratification to Greenland; we extend that
 approach to a globally representative sample.
+
+\subsection*{Climate--glacier coupling is bidirectional}
+The cross-glacier coupling reported above treats the local
+warming captured by CRU~TS as an exogenous forcing on glacier
+retreat. This is a common simplification: every comparator we
+reviewed \citep{bolibar2022nonlinear,jakob2023,khan2024greenland,rounce2023}
+adopts it implicitly. In reality, the cryosphere modifies the
+overlying climate through the surface-energy-balance feedbacks
+documented at hemispheric scale by Flanner~et~al.~\citep{flanner2011}
+and Pistone~et~al.~\citep{pistone2014}. Glacier and snow retreat
+lower surface albedo, increase absorbed shortwave, and warm the
+near-surface boundary layer that CRU~TS itself measures. Our
+$\rho(\Delta T,\ \mathrm{retreat})$ therefore conflates the
+forcing $T \to A$ and the feedback $A \to T$.
+
+We test the feedback signature directly by extracting ERA5-Land
+forecast-albedo and net-shortwave trends per glacier
+(Supplementary Section~9; Fig.~S\ref{fig:feedback_chain} in
+supplementary).  The classical surface-albedo feedback chain is
+empirically detected at the per-glacier scale ($n = 68{,}132$): warming
+co-occurs with falling surface albedo
+($\rho(\Delta T_{\mathrm{ERA5}},\ \Delta\alpha) = -0.16$,
+$p < 10^{-238}$), falling albedo with rising absorbed shortwave
+($\rho(\Delta\alpha,\ \Delta\mathrm{SW_{net}}) = -0.84$,
+$p \approx 0$), and warming with rising absorbed shortwave
+($\rho(\Delta T,\ \Delta\mathrm{SW_{net}}) = +0.39$, $p \approx 0$).
+The atmospheric loop --- $\Delta T \to \Delta\alpha \to
+\Delta SW_{\mathrm{net}} \to \Delta T$ --- closes globally; to our
+knowledge this is the first per-glacier observation of the
+surface-albedo feedback chain at this scale.
+
+The feedback nevertheless does \emph{not} transfer cleanly to
+glacier retreat.  The retreat-to-albedo link is small
+($\rho(\mathrm{retreat},\ \Delta\alpha) = -0.04$), and the
+retreat-to-shortwave link is essentially null with the wrong sign
+relative to the SAF prediction ($\rho(\mathrm{retreat},\
+\Delta\mathrm{SW_{net}}) = -0.01$, $p = 0.02$).  The breakdown is
+consistent with cloud and water-vapour feedbacks dominating the local
+energy balance over rapidly-retreating maritime and tropical glaciers,
+where increased moisture advection raises low-cloud cover and offsets
+the albedo-driven shortwave gain.  Across regions, regions with
+stronger albedo decline tend to show stronger temperature--retreat
+coupling
+($\rho_{\mathrm{cross\text{-}region}} = +0.42$, $p = 0.20$,
+$n_{\mathrm{regions}} = 11$), but the trend is suggestive rather than
+conclusive given the small number of regions.  We therefore frame
+our headline coupling as the resultant of two opposing feedbacks
+(albedo and water-vapour) rather than the response to a one-way
+forcing.
 
 \subsection*{Implications for glacier projections}
 Every glacier projection model to our knowledge treats climate

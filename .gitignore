@@ -3,15 +3,31 @@ data/*.nc
 data/*.nc.gz
 data/*.dat
 
-# Glacier satellite data cache
-glacier_data/landsat/
-glacier_data/sentinel/
-glacier_data/glims/
-glacier_data/dem/
-glacier_data/outputs/
+# Glacier satellite data cache (entire tree — multi-GB raw inputs)
+glacier_data/
 
 # Generated outputs (regenerate via pipelines)
 glacier_outputs/
+
+# Generated/intermediate figure exports (regenerate via scripts/make_fig_*.py)
+paper/figures/
+
+# Bundled artefacts for sharing (not source)
+glaciers/
+glaciers.zip
+
+# Private review correspondence (cover letter, R-N responses, editor notes)
+paper/review/
+
+# LaTeX build artefacts
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.synctex.gz
+paper/*.txt
 
 # Stray PNGs in root (climate shift outputs go in outputs/climate_shift/)
 /*.png
