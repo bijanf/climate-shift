@@ -11,31 +11,35 @@ Outputs:
   glacier_outputs/paper/response_time_per_region.csv
   paper/figures/fig_tau_R_per_region.pdf  (Supp; 2-panel τ_R + w/τ_R)
 """
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import matplotlib
+
 matplotlib.use("pdf")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-    "font.size": 6,
-    "axes.labelsize": 7,
-    "axes.titlesize": 7,
-    "xtick.labelsize": 6,
-    "ytick.labelsize": 6,
-    "legend.fontsize": 6,
-    "figure.dpi": 300,
-    "savefig.dpi": 300,
-    "savefig.format": "pdf",
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+        "font.size": 6,
+        "axes.labelsize": 7,
+        "axes.titlesize": 7,
+        "xtick.labelsize": 6,
+        "ytick.labelsize": 6,
+        "legend.fontsize": 6,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.format": "pdf",
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_CSV = ROOT / "glacier_outputs" / "paper" / "response_time_per_region.csv"
@@ -45,7 +49,7 @@ DUS_CSV = ROOT / "glacier_outputs" / "paper" / "glacier_mass_balance_dussaillant
 # Bahr 1997 V-A scaling for valley/mountain glaciers:
 #   V [km^3] = c · A^gamma  [A in km^2]
 # So mean thickness H_bar [m] = V / A * 1000 = c · A^(gamma - 1) * 1000
-BAHR_C = 0.034     # km^(3 - 2*gamma) in mixed convention
+BAHR_C = 0.034  # km^(3 - 2*gamma) in mixed convention
 BAHR_GAMMA = 1.375
 
 
@@ -57,17 +61,16 @@ def bahr_mean_thickness_m(area_km2: np.ndarray) -> np.ndarray:
 def main() -> None:
     print(f"Loading Dussaillant 2025 mass-balance series from {DUS_CSV.name}...")
     df = pd.read_csv(DUS_CSV)
-    print(f"  {len(df):,} rows, {df['rgi_id'].nunique():,} glaciers, "
-          f"{df['glacier_region'].nunique()} regions")
+    print(
+        f"  {len(df):,} rows, {df['rgi_id'].nunique():,} glaciers, "
+        f"{df['glacier_region'].nunique()} regions"
+    )
 
     # Per-glacier long-term mean SMB and most-recent area.
-    per_g = (
-        df.groupby(["rgi_id", "glacier_region"], as_index=False)
-        .agg(
-            smb_mean_m_we_yr=("smb_m_we_yr", "mean"),
-            area_km2=("area_km2", "last"),
-            n_years=("year", "count"),
-        )
+    per_g = df.groupby(["rgi_id", "glacier_region"], as_index=False).agg(
+        smb_mean_m_we_yr=("smb_m_we_yr", "mean"),
+        area_km2=("area_km2", "last"),
+        n_years=("year", "count"),
     )
     print(f"Aggregated to {len(per_g):,} per-glacier records.")
 
@@ -107,9 +110,11 @@ def main() -> None:
             return np.nan
         return float(s.quantile(0.75) - s.quantile(0.25))
 
-    out = pd.DataFrame({
-        "region": sorted(per_g["glacier_region"].unique()),
-    })
+    out = pd.DataFrame(
+        {
+            "region": sorted(per_g["glacier_region"].unique()),
+        }
+    )
     out = out.set_index("region")
     out["n_glaciers"] = grouped["rgi_id"].nunique()
     out["median_thickness_m"] = grouped["H_bar_m"].median()
@@ -145,7 +150,9 @@ def main() -> None:
 
     # Figure: two panels — τ_R per region (left) and w/τ_R per region (right).
     fig, (ax_l, ax_r) = plt.subplots(
-        1, 2, figsize=(7.09, 3.0),  # 2-column width
+        1,
+        2,
+        figsize=(7.09, 3.0),  # 2-column width
         gridspec_kw={"width_ratios": [1.4, 1.0], "wspace": 0.45},
     )
 
@@ -155,18 +162,30 @@ def main() -> None:
     tau = out["tau_R_years_johannesson"].to_numpy()
     iqr = out["tau_R_iqr"].to_numpy()
     ax_l.errorbar(
-        tau, y,
+        tau,
+        y,
         xerr=iqr / 2.0,
-        fmt="o", color="#222222", ecolor="#888888",
-        ms=4, capsize=2, lw=0.8,
+        fmt="o",
+        color="#222222",
+        ecolor="#888888",
+        ms=4,
+        capsize=2,
+        lw=0.8,
     )
     ax_l.set_xscale("log")
     ax_l.set_xlabel(r"Effective response time $\tau_R$  (years)")
     ax_l.set_yticks(y)
     ax_l.set_yticklabels(out["region"].tolist())
     ax_l.axvline(40, color="C3", lw=0.7, ls="--", alpha=0.6)
-    ax_l.text(40, len(out) - 0.5, "40-yr satellite\nbaseline",
-              color="C3", fontsize=5, ha="right", va="bottom")
+    ax_l.text(
+        40,
+        len(out) - 0.5,
+        "40-yr satellite\nbaseline",
+        color="C3",
+        fontsize=5,
+        ha="right",
+        va="bottom",
+    )
     ax_l.set_title(r"(a) Per-region effective response time $\tau_R = -\bar H / \dot b_t$")
     ax_l.grid(True, axis="x", which="both", alpha=0.25, lw=0.4)
 
@@ -174,8 +193,7 @@ def main() -> None:
     ratio = out["w10_over_tauR"].to_numpy()
     ax_r.barh(y, ratio, color="#4a76a8", height=0.6)
     ax_r.axvline(1.0, color="C3", lw=0.7, ls="--", alpha=0.7)
-    ax_r.text(1.0, len(out) - 0.5, " $w=\\tau_R$",
-              color="C3", fontsize=5, ha="left", va="bottom")
+    ax_r.text(1.0, len(out) - 0.5, " $w=\\tau_R$", color="C3", fontsize=5, ha="left", va="bottom")
     ax_r.set_yticks(y)
     ax_r.set_yticklabels([])
     ax_r.set_xlabel(r"$w / \tau_R$  (rolling window $w=10$ yr)")
@@ -184,7 +202,8 @@ def main() -> None:
 
     fig.suptitle(
         r"Glacier response timescale $\tau_R$ exceeds the rolling-AR1 window in every region",
-        fontsize=7, y=1.02,
+        fontsize=7,
+        y=1.02,
     )
     OUT_PDF.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT_PDF, bbox_inches="tight")

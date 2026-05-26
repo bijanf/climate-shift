@@ -12,6 +12,7 @@ Two-row layout to avoid the label/legend collisions of the earlier draft.
         c   Horizontal forest plot — markers separated vertically per
             region with the classification-colour legend BELOW the panel.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -24,7 +25,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from adjustText import adjust_text
-from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 from glacier_toolkit.analyze import resilience_mass as rm
@@ -229,9 +229,7 @@ def panel_c_forest(ax, df: pd.DataFrame) -> None:
     sub = sub.sort_values("mass_tau_regional", ascending=True).reset_index(drop=True)
     # Merge Fisher-z discordance results (one row per region).
     if FISHER_CSV.exists():
-        fisher = pd.read_csv(FISHER_CSV)[
-            ["glacier_region", "p_raw", "p_bh", "significant_at_q005"]
-        ]
+        fisher = pd.read_csv(FISHER_CSV)[["glacier_region", "p_raw", "p_bh", "significant_at_q005"]]
         sub = sub.merge(fisher, on="glacier_region", how="left")
     else:
         sub["p_raw"] = np.nan
@@ -270,7 +268,9 @@ def panel_c_forest(ax, df: pd.DataFrame) -> None:
         glyph = _fisher_marker(r.get("p_raw", np.nan), bool(r.get("significant_at_q005", False)))
         yticklabels.append(f"{short} {glyph}".rstrip())
     ax.set_yticklabels(yticklabels, fontsize=6.5)
-    ax.set_xlabel(r"Regional H1 effect size  ($\blacksquare$ area $\rho$    $\bullet$ mass $\tau$, colour $=$ class)")
+    ax.set_xlabel(
+        r"Regional H1 effect size  ($\blacksquare$ area $\rho$    $\bullet$ mass $\tau$, colour $=$ class)"
+    )
     ax.axvline(0, color=TEXT_DIM, lw=0.6)
     ax.set_xlim(-0.55, 0.6)
     ax.set_ylim(-0.7, len(sub) - 0.3)
@@ -279,7 +279,13 @@ def panel_c_forest(ax, df: pd.DataFrame) -> None:
     # five swatches in a single row so nothing overlaps.
     class_handles = [
         Patch(facecolor=CLASS_COLOR[k], edgecolor=TEXT_DIM, linewidth=0.4, label=CLASS_LABEL[k])
-        for k in ["classical_both", "mass_loss_masked", "area_only", "discordant_falling", "refugia"]
+        for k in [
+            "classical_both",
+            "mass_loss_masked",
+            "area_only",
+            "discordant_falling",
+            "refugia",
+        ]
     ]
     ax.legend(
         handles=class_handles,
@@ -302,7 +308,8 @@ def main() -> None:
     # 180 mm × 5.6 in.  Two rows: panels a+b on top, panel c full-width below.
     fig = plt.figure(figsize=(7.09, 5.6))
     gs = fig.add_gridspec(
-        2, 2,
+        2,
+        2,
         width_ratios=[1.0, 1.0],
         height_ratios=[1.0, 1.0],
         wspace=0.42,

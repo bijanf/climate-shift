@@ -5,6 +5,7 @@ Tests the ice-albedo feedback signature properly. Output:
   columns: glac_id, era5_forecast_albedo_trend_per_decade,
            era5_surface_net_solar_radiation_sum_trend_per_decade
 """
+
 from __future__ import annotations
 
 import sys

@@ -20,6 +20,7 @@ Outputs
 glacier_outputs/paper/hugonnet_raw_epoch_andes.csv         (per glacier)
 glacier_outputs/paper/hugonnet_raw_epoch_andes_summary.json
 """
+
 from __future__ import annotations
 
 import json
@@ -34,8 +35,8 @@ HUG = REPO_ROOT / "glacier_data/hugonnet/hugonnet_2021_ds_rgi60_pergla_rates_10_
 OUT_CSV = REPO_ROOT / "glacier_outputs/paper/hugonnet_raw_epoch_andes.csv"
 OUT_JSON = REPO_ROOT / "glacier_outputs/paper/hugonnet_raw_epoch_andes_summary.json"
 
-RGI_REGION = 16            # Low Latitudes / Tropical Andes
-COVERAGE_MIN = 0.70        # perc_area_meas is on 0-1 scale in Hugonnet 2021
+RGI_REGION = 16  # Low Latitudes / Tropical Andes
+COVERAGE_MIN = 0.70  # perc_area_meas is on 0-1 scale in Hugonnet 2021
 EPOCH1 = "2000-01-01_2010-01-01"
 EPOCH2 = "2010-01-01_2020-01-01"
 
@@ -48,20 +49,39 @@ def main() -> None:
     df = pd.read_csv(
         HUG,
         usecols=[
-            "rgiid", "period", "area", "dhdt", "dmdtda", "err_dmdtda",
-            "perc_area_meas", "valid_obs", "reg",
+            "rgiid",
+            "period",
+            "area",
+            "dhdt",
+            "dmdtda",
+            "err_dmdtda",
+            "perc_area_meas",
+            "valid_obs",
+            "reg",
         ],
     )
-    print(f"Loaded {len(df):,} Hugonnet rows; {(df['reg'] == RGI_REGION).sum():,} for region {RGI_REGION}")
+    print(
+        f"Loaded {len(df):,} Hugonnet rows; {(df['reg'] == RGI_REGION).sum():,} for region {RGI_REGION}"
+    )
     trp = df[df["reg"] == RGI_REGION].copy()
     e1 = trp[trp["period"] == EPOCH1].rename(
-        columns={"dmdtda": "dmdtda_e1", "err_dmdtda": "err_e1",
-                 "perc_area_meas": "cov_e1", "area": "area_e1",
-                 "valid_obs": "nobs_e1"})
+        columns={
+            "dmdtda": "dmdtda_e1",
+            "err_dmdtda": "err_e1",
+            "perc_area_meas": "cov_e1",
+            "area": "area_e1",
+            "valid_obs": "nobs_e1",
+        }
+    )
     e2 = trp[trp["period"] == EPOCH2].rename(
-        columns={"dmdtda": "dmdtda_e2", "err_dmdtda": "err_e2",
-                 "perc_area_meas": "cov_e2", "area": "area_e2",
-                 "valid_obs": "nobs_e2"})
+        columns={
+            "dmdtda": "dmdtda_e2",
+            "err_dmdtda": "err_e2",
+            "perc_area_meas": "cov_e2",
+            "area": "area_e2",
+            "valid_obs": "nobs_e2",
+        }
+    )
     merged = pd.merge(
         e1[["rgiid", "dmdtda_e1", "err_e1", "cov_e1", "area_e1", "nobs_e1"]],
         e2[["rgiid", "dmdtda_e2", "err_e2", "cov_e2", "area_e2", "nobs_e2"]],
@@ -73,10 +93,12 @@ def main() -> None:
 
     # Coverage-filtered analysis
     cov_mask = (
-        merged["cov_e1"].notna() & merged["cov_e2"].notna()
+        merged["cov_e1"].notna()
+        & merged["cov_e2"].notna()
         & (merged["cov_e1"] >= COVERAGE_MIN)
         & (merged["cov_e2"] >= COVERAGE_MIN)
-        & merged["dmdtda_e1"].notna() & merged["dmdtda_e2"].notna()
+        & merged["dmdtda_e1"].notna()
+        & merged["dmdtda_e2"].notna()
     )
     cov = merged[cov_mask].copy()
     print(f"  Glaciers passing coverage filter ({COVERAGE_MIN}%): {len(cov):,}")
@@ -142,10 +164,11 @@ def main() -> None:
     summary = {
         "rgi_region": RGI_REGION,
         "region_label": "Low Latitudes (Tropical Andes)",
-        "epoch1": EPOCH1, "epoch2": EPOCH2,
+        "epoch1": EPOCH1,
+        "epoch2": EPOCH2,
         "coverage_filter_frac": COVERAGE_MIN,
-        "n_glaciers_with_both_epochs": int(len(merged)),
-        "n_glaciers_after_coverage_filter": int(len(cov)),
+        "n_glaciers_with_both_epochs": len(merged),
+        "n_glaciers_after_coverage_filter": len(cov),
         "area_weighted_dmdtda_e1": w_aw_e1,
         "area_weighted_dmdtda_e2": w_aw_e2,
         "median_dmdtda_e1": median_e1,

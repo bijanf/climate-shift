@@ -44,6 +44,7 @@ spatial-autocorrelation concerns but those are not addressed by the
 temporal integral-autocorrelation-time deflation that applies to the
 rolling-statistic time series.
 """
+
 from __future__ import annotations
 
 import json
@@ -67,7 +68,7 @@ OUT_CSV = ROOT / "glacier_outputs/paper/wp23_fisher_z_ess_deflated.csv"
 
 WINDOW = 10
 N_YEARS_NOMINAL = 49
-N_MASS_EFF_NOMINAL = 47          # current pipeline: 49 - 2 d.o.f.
+N_MASS_EFF_NOMINAL = 47  # current pipeline: 49 - 2 d.o.f.
 N_PERMUTATIONS = 10_000
 FDR_Q = 0.05
 SEED = 42
@@ -82,7 +83,9 @@ def fisher_z(r: float | np.ndarray) -> float | np.ndarray:
     return 0.5 * np.log((1.0 + r) / (1.0 - r))
 
 
-def fisher_z_diff_p(z_area: float, z_mass: float, n_area: float, n_mass_eff: float) -> tuple[float, float]:
+def fisher_z_diff_p(
+    z_area: float, z_mass: float, n_area: float, n_mass_eff: float
+) -> tuple[float, float]:
     if n_area <= 3 or n_mass_eff <= 3:
         return float("nan"), float("nan")
     se = np.sqrt(1.0 / (n_area - 3.0) + 1.0 / (n_mass_eff - 3.0))
@@ -274,7 +277,8 @@ def main() -> int:
         # ESS variants
         n_eff_nominal = N_MASS_EFF_NOMINAL
         n_eff_input_ar = (
-            N_YEARS_NOMINAL / tau_int_input if np.isfinite(tau_int_input) and tau_int_input > 0
+            N_YEARS_NOMINAL / tau_int_input
+            if np.isfinite(tau_int_input) and tau_int_input > 0
             else float("nan")
         )
         n_eff_block = max(1, int(np.floor(N_YEARS_NOMINAL / WINDOW)))
@@ -303,8 +307,14 @@ def main() -> int:
         # Block-permutation for every region with mass data (uniform application,
         # required so BH-FDR is honest across the same set of regions as the
         # parametric Fisher-z).
-        block_length = max(WINDOW, int(np.ceil(tau_int_input))) if np.isfinite(tau_int_input) else WINDOW
-        print(f"  {region:30s} block-perm L={block_length:2d}, n={N_PERMUTATIONS}...", end="", flush=True)
+        block_length = (
+            max(WINDOW, int(np.ceil(tau_int_input))) if np.isfinite(tau_int_input) else WINDOW
+        )
+        print(
+            f"  {region:30s} block-perm L={block_length:2d}, n={N_PERMUTATIONS}...",
+            end="",
+            flush=True,
+        )
         p_block_perm, p_block_perm_tau_only = moving_block_bootstrap_p(
             resid=resid,
             observed_tau=tau_obs,
@@ -315,36 +325,40 @@ def main() -> int:
             n_perm=N_PERMUTATIONS,
             rng=rng,
         )
-        print(f"  p_block_zdiff={p_block_perm:.4f}  p_ar1_mass_tau_1s={p_ar1_surr_mass_tau_one:.4f}")
+        print(
+            f"  p_block_zdiff={p_block_perm:.4f}  p_ar1_mass_tau_1s={p_ar1_surr_mass_tau_one:.4f}"
+        )
 
-        rows.append({
-            "glacier_region": region,
-            "n_area": int(n_area),
-            "tau_mass_observed": tau_obs,
-            "rho_area_observed": rho_area,
-            "rho_input_lag1": rho_input_lag1,
-            "tau_int_input": tau_int_input,
-            "k_lags_input": int(k_used_input),
-            "rho_rolling_lag1": rho_rolling_lag1,
-            "tau_int_rolling": tau_int_rolling,
-            "k_lags_rolling": int(k_used_rolling),
-            "n_eff_nominal": n_eff_nominal,
-            "n_eff_input_ar": n_eff_input_ar,
-            "n_eff_block": n_eff_block,
-            "z_area": z_area,
-            "z_mass": z_mass,
-            "z_diff_nominal": z_nom,
-            "p_raw_nominal": p_nom,
-            "z_diff_input_ar": z_in,
-            "p_raw_input_ar": p_in,
-            "z_diff_block": z_bl,
-            "p_raw_block": p_bl,
-            "p_block_perm_zdiff": p_block_perm,
-            "p_block_perm_tau_only": p_block_perm_tau_only,
-            "p_ar1_surr_mass_tau_two": p_ar1_surr_mass_tau_two,
-            "p_ar1_surr_mass_tau_one": p_ar1_surr_mass_tau_one,
-            "block_length": block_length,
-        })
+        rows.append(
+            {
+                "glacier_region": region,
+                "n_area": int(n_area),
+                "tau_mass_observed": tau_obs,
+                "rho_area_observed": rho_area,
+                "rho_input_lag1": rho_input_lag1,
+                "tau_int_input": tau_int_input,
+                "k_lags_input": int(k_used_input),
+                "rho_rolling_lag1": rho_rolling_lag1,
+                "tau_int_rolling": tau_int_rolling,
+                "k_lags_rolling": int(k_used_rolling),
+                "n_eff_nominal": n_eff_nominal,
+                "n_eff_input_ar": n_eff_input_ar,
+                "n_eff_block": n_eff_block,
+                "z_area": z_area,
+                "z_mass": z_mass,
+                "z_diff_nominal": z_nom,
+                "p_raw_nominal": p_nom,
+                "z_diff_input_ar": z_in,
+                "p_raw_input_ar": p_in,
+                "z_diff_block": z_bl,
+                "p_raw_block": p_bl,
+                "p_block_perm_zdiff": p_block_perm,
+                "p_block_perm_tau_only": p_block_perm_tau_only,
+                "p_ar1_surr_mass_tau_two": p_ar1_surr_mass_tau_two,
+                "p_ar1_surr_mass_tau_one": p_ar1_surr_mass_tau_one,
+                "block_length": block_length,
+            }
+        )
 
     out = pd.DataFrame(rows).sort_values("p_raw_input_ar").reset_index(drop=True)
 
@@ -370,19 +384,35 @@ def main() -> int:
 
     # Print summary table
     cols = [
-        "glacier_region", "n_area", "tau_mass_observed",
-        "rho_input_lag1", "tau_int_input", "n_eff_input_ar",
-        "p_raw_nominal", "p_bh_nominal",
-        "p_raw_input_ar", "p_bh_input_ar",
-        "p_raw_block", "p_bh_block",
-        "p_block_perm_zdiff", "p_bh_block_perm_zdiff",
+        "glacier_region",
+        "n_area",
+        "tau_mass_observed",
+        "rho_input_lag1",
+        "tau_int_input",
+        "n_eff_input_ar",
+        "p_raw_nominal",
+        "p_bh_nominal",
+        "p_raw_input_ar",
+        "p_bh_input_ar",
+        "p_raw_block",
+        "p_bh_block",
+        "p_block_perm_zdiff",
+        "p_bh_block_perm_zdiff",
         "p_block_perm_tau_only",
-        "p_ar1_surr_mass_tau_two", "p_bh_ar1_surr_mass_tau_two",
-        "p_ar1_surr_mass_tau_one", "p_bh_ar1_surr_mass_tau_one",
+        "p_ar1_surr_mass_tau_two",
+        "p_bh_ar1_surr_mass_tau_two",
+        "p_ar1_surr_mass_tau_one",
+        "p_bh_ar1_surr_mass_tau_one",
     ]
     with pd.option_context(
-        "display.max_rows", None, "display.max_columns", None,
-        "display.width", 220, "display.float_format", lambda v: f"{v:8.4g}",
+        "display.max_rows",
+        None,
+        "display.max_columns",
+        None,
+        "display.width",
+        220,
+        "display.float_format",
+        lambda v: f"{v:8.4g}",
     ):
         print()
         print(out[cols].to_string(index=False))
@@ -432,7 +462,12 @@ def main() -> int:
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT_JSON, "w") as f:
-        json.dump(summary, f, indent=2, default=lambda v: None if (isinstance(v, float) and not np.isfinite(v)) else v)
+        json.dump(
+            summary,
+            f,
+            indent=2,
+            default=lambda v: None if (isinstance(v, float) and not np.isfinite(v)) else v,
+        )
 
     print()
     print(f"Wrote {OUT_CSV}")
@@ -462,8 +497,12 @@ def main() -> int:
     print(f"  p_BH block-perm (z_diff)  = {t['p_bh_block_perm_zdiff']:.4g}")
     print(f"  p block-perm (tau only)   = {t['p_block_perm_tau_only']:.4g}")
     print(f"  p AR1-surr mass-tau 2s    = {t['p_ar1_surr_mass_tau_two']:.4g}")
-    print(f"  p AR1-surr mass-tau 1s    = {t['p_ar1_surr_mass_tau_one']:.4g}  <-- ONE-SIDED, matches wp18")
-    print(f"  p_BH AR1-surr mass-tau 1s = {t['p_bh_ar1_surr_mass_tau_one']:.4g}  <-- BH across 11 regions")
+    print(
+        f"  p AR1-surr mass-tau 1s    = {t['p_ar1_surr_mass_tau_one']:.4g}  <-- ONE-SIDED, matches wp18"
+    )
+    print(
+        f"  p_BH AR1-surr mass-tau 1s = {t['p_bh_ar1_surr_mass_tau_one']:.4g}  <-- BH across 11 regions"
+    )
     print(f"  block length used         = {t['block_length']}")
 
     return 0

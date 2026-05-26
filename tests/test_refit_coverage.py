@@ -106,9 +106,7 @@ def test_threshold_fraction_controls_strictness(synthetic_areas_results):
     """A more permissive threshold keeps more years; verify on the BAD glacier."""
     areas_path, results_path = synthetic_areas_results
     # With threshold 0.0, all 40 years are kept including the cloud-zeros
-    permissive = refit_region(
-        areas_path, results_path, threshold_frac=0.0, min_years=10
-    )
+    permissive = refit_region(areas_path, results_path, threshold_frac=0.0, min_years=10)
     bad_permissive = permissive[permissive["glac_id"] == "BAD"].iloc[0]
     # With zeros included, the slope rebounds toward positive
     assert bad_permissive["retreat_rate_km2_per_year"] > 0

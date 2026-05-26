@@ -18,6 +18,7 @@ Output:
   glacier_outputs/paper/fig_hero.pdf  (vector, for LaTeX)
   glacier_outputs/paper/fig_hero.png  (300 dpi, for review)
 """
+
 from __future__ import annotations
 
 import json
@@ -36,13 +37,13 @@ from matplotlib.patches import Circle, FancyArrowPatch
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 
 # ─── Nature-style light palette ──────────────────────────────────────────
-BG = "#FFFFFF"          # white background
+BG = "#FFFFFF"  # white background
 PANEL_BG = "#FFFFFF"
-LAND = "#EEEEEE"        # neutral pale gray land
-OCEAN = "#FFFFFF"       # white ocean for clean print
-COASTLINE = "#9CA3AF"   # muted gray coastline
-GRID_DARK = "#D1D5DB"   # light gray grid/border
-TEXT = "#111827"        # near-black
+LAND = "#EEEEEE"  # neutral pale gray land
+OCEAN = "#FFFFFF"  # white ocean for clean print
+COASTLINE = "#9CA3AF"  # muted gray coastline
+GRID_DARK = "#D1D5DB"  # light gray grid/border
+TEXT = "#111827"  # near-black
 TEXT_MUTED = "#374151"
 TEXT_DIM = "#6B7280"
 
@@ -77,18 +78,18 @@ COUPLING_CMAP = mcolors.LinearSegmentedColormap.from_list(
 # they read as legends rather than hiding the data.
 # Format: (region_id, label, lat, lon, anchor)  anchor ∈ {"left","right","center"}
 REGION_LABELS = [
-    ( 1, "Alaska",         57, -158, "right"),
-    ( 6, "Iceland",        72, -25,  "right"),
-    ( 7, "Svalbard",       82,  10,  "left"),
-    ( 8, "Scandinavia",    71,  30,  "left"),
-    (11, "European Alps",  41,  -2,  "right"),
-    (12, "Caucasus",       38,  55,  "left"),
+    (1, "Alaska", 57, -158, "right"),
+    (6, "Iceland", 72, -25, "right"),
+    (7, "Svalbard", 82, 10, "left"),
+    (8, "Scandinavia", 71, 30, "left"),
+    (11, "European Alps", 41, -2, "right"),
+    (12, "Caucasus", 38, 55, "left"),
     (13, "Pamir / Tien Shan", 50, 75, "center"),
-    (14, "Karakoram",      28,  64,  "right"),
-    (15, "Himalaya",       21,  92,  "left"),
-    (16, "Tropical Andes", -2,  -97, "right"),
-    (17, "Patagonia",     -55,  -90, "right"),
-    (18, "New Zealand",   -50,  175, "left"),
+    (14, "Karakoram", 28, 64, "right"),
+    (15, "Himalaya", 21, 92, "left"),
+    (16, "Tropical Andes", -2, -97, "right"),
+    (17, "Patagonia", -55, -90, "right"),
+    (18, "New Zealand", -50, 175, "left"),
 ]
 
 
@@ -154,10 +155,10 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
         feedback = json.load(f)
     g = feedback["global"]
     rho = {
-        "T_alpha":   g["T3': rho(dT_ERA5, d_albedo)"]["rho"],
-        "alpha_SW":  g["S1: rho(d_albedo, d_SWnet)"]["rho"],
-        "T_SW":      g["S2: rho(dT_CRU, d_SWnet)"]["rho"],
-        "SW_retreat":g["T2: rho(retreat, d_SWnet)"]["rho"],
+        "T_alpha": g["T3': rho(dT_ERA5, d_albedo)"]["rho"],
+        "alpha_SW": g["S1: rho(d_albedo, d_SWnet)"]["rho"],
+        "T_SW": g["S2: rho(dT_CRU, d_SWnet)"]["rho"],
+        "SW_retreat": g["T2: rho(retreat, d_SWnet)"]["rho"],
     }
     return panel_a, panel_c, rho
 
@@ -166,11 +167,11 @@ def load_data() -> tuple[pd.DataFrame, pd.DataFrame, dict]:
 # Insets are placed in a dedicated GridSpec row below the world map so
 # they don't obscure global data and each inset gets its own real estate.
 ZOOM_INSETS = [
-    ("Alaska",              (-162, -130), ( 56,  68)),
-    ("Greenland Periphery", ( -56,  -10), ( 59,  84)),
-    ("Iceland & Svalbard",  ( -27,   34), ( 62,  82)),
-    ("High Mountain Asia",  (  64,  100), ( 26,  44)),
-    ("Patagonia",           ( -78,  -65), (-56, -38)),
+    ("Alaska", (-162, -130), (56, 68)),
+    ("Greenland Periphery", (-56, -10), (59, 84)),
+    ("Iceland & Svalbard", (-27, 34), (62, 82)),
+    ("High Mountain Asia", (64, 100), (26, 44)),
+    ("Patagonia", (-78, -65), (-56, -38)),
 ]
 
 
@@ -303,7 +304,7 @@ def panel_a_world_map(fig, gs_slot, df: pd.DataFrame):
     cb.ax.tick_params(labelsize=7.5, colors=TEXT_MUTED, length=2)
     ticks = [0.0, 0.10, 0.20, 0.30, 0.40, 0.50]
     cb.set_ticks(ticks)
-    cb.set_ticklabels([f"{t*100:.0f}%" for t in ticks])
+    cb.set_ticklabels([f"{t * 100:.0f}%" for t in ticks])
     cb.set_label(
         "Cumulative 1990–2024 area loss (% of 1990 area; arrow indicates > 50%)",
         fontsize=8,
@@ -330,16 +331,15 @@ def panel_b_feedback_loop(fig, gs_slot, rho: dict):
     # the narrower half of the bottom row.
     R = 0.135
     nodes = {
-        "T":       (0.50, 0.82, r"$\Delta T_{\mathrm{atm}}$", "#E76F51"),
-        "alpha":   (0.82, 0.50, r"$\Delta \alpha$",           "#1B7A8C"),
-        "SW":      (0.50, 0.18, r"$\Delta SW_{\mathrm{net}}$","#F4A261"),
-        "retreat": (0.18, 0.50, "Retreat",                    "#9D0208"),
+        "T": (0.50, 0.82, r"$\Delta T_{\mathrm{atm}}$", "#E76F51"),
+        "alpha": (0.82, 0.50, r"$\Delta \alpha$", "#1B7A8C"),
+        "SW": (0.50, 0.18, r"$\Delta SW_{\mathrm{net}}$", "#F4A261"),
+        "retreat": (0.18, 0.50, "Retreat", "#9D0208"),
     }
     for key, (x, y, label, c) in nodes.items():
         # Soft outer ring + colored fill
         ax.add_patch(Circle((x, y), R + 0.008, color=c, alpha=0.18, zorder=9))
-        ax.add_patch(Circle((x, y), R, color=c, alpha=0.94, zorder=10,
-                            ec=c, lw=0.5))
+        ax.add_patch(Circle((x, y), R, color=c, alpha=0.94, zorder=10, ec=c, lw=0.5))
         ax.text(
             x,
             y,
@@ -436,10 +436,10 @@ def panel_b_feedback_loop(fig, gs_slot, rho: dict):
     # Four arrows: three intact (loop closes), one broken (chain breaks).
     # label_side flipped to -1 only for SW→T so the label sits to the right of
     # the central vertical line and avoids the "retreat" node.
-    add_arrow("T", "alpha",    rho["T_alpha"],    broken=False, color="#374151", label_side=+1)
-    add_arrow("alpha", "SW",   rho["alpha_SW"],   broken=False, color="#374151", label_side=+1)
-    add_arrow("SW", "T",       rho["T_SW"],       broken=False, color="#374151", label_side=-1)
-    add_arrow("SW", "retreat", rho["SW_retreat"], broken=True,  color="#9D0208", label_side=+1)
+    add_arrow("T", "alpha", rho["T_alpha"], broken=False, color="#374151", label_side=+1)
+    add_arrow("alpha", "SW", rho["alpha_SW"], broken=False, color="#374151", label_side=+1)
+    add_arrow("SW", "T", rho["T_SW"], broken=False, color="#374151", label_side=-1)
+    add_arrow("SW", "retreat", rho["SW_retreat"], broken=True, color="#9D0208", label_side=+1)
 
     # No badges — the closed solid cycle and the dashed/red broken arrow
     # convey "loop closes" and "chain breaks" without prose.
@@ -467,23 +467,21 @@ def panel_c_signatures(fig, gs_slot, regions: pd.DataFrame):
 
     # Three coupling metrics (rows) × N regions (columns).
     metrics = [
-        ("rho_dT_dalbedo",      r"ΔT → Δα"),
+        ("rho_dT_dalbedo", r"ΔT → Δα"),
         ("rho_retreat_dalbedo", r"retreat → Δα"),
-        ("rho_dT_retreat",      r"ΔT → retreat"),
+        ("rho_dT_retreat", r"ΔT → retreat"),
     ]
     expected_sign = {
-        "rho_dT_dalbedo":      -1,   # warming should reduce albedo
-        "rho_retreat_dalbedo": -1,   # retreat should reduce albedo
-        "rho_dT_retreat":      -1,   # warming should drive retreat (more area loss)
+        "rho_dT_dalbedo": -1,  # warming should reduce albedo
+        "rho_retreat_dalbedo": -1,  # retreat should reduce albedo
+        "rho_dT_retreat": -1,  # warming should drive retreat (more area loss)
     }
 
     regions = regions.sort_values("n", ascending=False).reset_index(drop=True)
     n_regions = len(regions)
     n_metrics = len(metrics)
 
-    matrix = np.array(
-        [[row[col] for _, row in regions.iterrows()] for col, _ in metrics]
-    )
+    matrix = np.array([[row[col] for _, row in regions.iterrows()] for col, _ in metrics])
 
     norm = mcolors.Normalize(vmin=-0.6, vmax=0.6)
     im = ax.imshow(
@@ -532,28 +530,28 @@ def panel_c_signatures(fig, gs_slot, regions: pd.DataFrame):
 
     # Compact region names so the x-tick labels do not overlap each other
     name_map = {
-        "Alaska":                 "Alaska",
-        "Arctic Canada North":    "Arc Canada N",
-        "Arctic Canada South":    "Arc Canada S",
-        "Greenland Periphery":    "Greenland",
-        "Iceland":                "Iceland",
-        "Svalbard":               "Svalbard",
-        "Scandinavia":            "Scandinavia",
-        "European Alps":          "Alps",
-        "Central Europe":         "Alps",
+        "Alaska": "Alaska",
+        "Arctic Canada North": "Arc Canada N",
+        "Arctic Canada South": "Arc Canada S",
+        "Greenland Periphery": "Greenland",
+        "Iceland": "Iceland",
+        "Svalbard": "Svalbard",
+        "Scandinavia": "Scandinavia",
+        "European Alps": "Alps",
+        "Central Europe": "Alps",
         "Caucasus and Middle East": "Caucasus",
-        "Caucasus":               "Caucasus",
-        "Pamir / Tien Shan":      "Pamir",
-        "Central Asia":           "Pamir",
-        "Karakoram":              "Karakoram",
-        "South Asia West":        "Karakoram",
-        "Himalaya":               "Himalaya",
-        "South Asia East":        "Himalaya",
-        "Tropical Andes":         "Tropical Andes",
-        "Low Latitudes":          "Tropical Andes",
-        "Patagonia":              "Patagonia",
-        "Southern Andes":         "Patagonia",
-        "New Zealand":            "New Zealand",
+        "Caucasus": "Caucasus",
+        "Pamir / Tien Shan": "Pamir",
+        "Central Asia": "Pamir",
+        "Karakoram": "Karakoram",
+        "South Asia West": "Karakoram",
+        "Himalaya": "Himalaya",
+        "South Asia East": "Himalaya",
+        "Tropical Andes": "Tropical Andes",
+        "Low Latitudes": "Tropical Andes",
+        "Patagonia": "Patagonia",
+        "Southern Andes": "Patagonia",
+        "New Zealand": "New Zealand",
     }
 
     def _short(name):

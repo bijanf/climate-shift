@@ -18,6 +18,7 @@ References
 - Boers 2021, PNAS — Kendall-tau on rolling AR1 in Greenland Ice Sheet
 - Pettitt 1979, Appl. Stat. — non-parametric change-point test
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -32,6 +33,7 @@ DetrendMethod = Literal["poly1", "poly2", "diff", "none"]
 # ─────────────────────────────────────────────────────────────────────
 # Detrending
 # ─────────────────────────────────────────────────────────────────────
+
 
 def detrend(series: np.ndarray, method: DetrendMethod = "poly2") -> np.ndarray:
     """Return the residuals of ``series`` after removing a slow trend.
@@ -71,6 +73,7 @@ def detrend(series: np.ndarray, method: DetrendMethod = "poly2") -> np.ndarray:
 # Point estimators (full window)
 # ─────────────────────────────────────────────────────────────────────
 
+
 def ar1(series: np.ndarray) -> float:
     """Lag-1 autocorrelation; NaNs are ignored pairwise."""
     x = np.asarray(series, dtype=float)
@@ -100,6 +103,7 @@ def skewness(series: np.ndarray) -> float:
 # ─────────────────────────────────────────────────────────────────────
 # Rolling estimators
 # ─────────────────────────────────────────────────────────────────────
+
 
 def rolling(metric_fn, series: np.ndarray, window: int = 10, step: int = 1):
     """Apply ``metric_fn`` to sliding windows of ``series``.
@@ -138,11 +142,12 @@ def rolling_skewness(series, window=10, step=1):
 # Pettitt change-point detection
 # ─────────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class PettittResult:
-    change_idx: int          # 0-based index where the maximum |U_t| occurs
-    K: float                  # max |U_t| statistic
-    p_value: float            # Pettitt approximate p
+    change_idx: int  # 0-based index where the maximum |U_t| occurs
+    K: float  # max |U_t| statistic
+    p_value: float  # Pettitt approximate p
     mean_before: float
     mean_after: float
 
@@ -171,16 +176,17 @@ def regime_shift_pettitt(series: np.ndarray) -> PettittResult:
     k_pos = int(np.argmax(abs_U))
     K = float(abs_U[k_pos])
     # Approximate two-sided p-value
-    p = 2.0 * np.exp(-6.0 * K ** 2 / (n ** 3 + n ** 2))
+    p = 2.0 * np.exp(-6.0 * K**2 / (n**3 + n**2))
     p = min(p, 1.0)
     mean_before = float(np.mean(x[: k_pos + 1]))
-    mean_after = float(np.mean(x[k_pos + 1:]))
+    mean_after = float(np.mean(x[k_pos + 1 :]))
     return PettittResult(k_pos, K, p, mean_before, mean_after)
 
 
 # ─────────────────────────────────────────────────────────────────────
 # Boers 2021 statistic — Kendall tau on rolling CSD trajectories
 # ─────────────────────────────────────────────────────────────────────
+
 
 def csd_kendall_tau(metric_values: np.ndarray) -> tuple[float, float]:
     """Kendall-tau correlation between time index and a rolling CSD metric.
@@ -202,6 +208,7 @@ def csd_kendall_tau(metric_values: np.ndarray) -> tuple[float, float]:
 # ─────────────────────────────────────────────────────────────────────
 # Two-window summary: the headline H1 / H2 statistic
 # ─────────────────────────────────────────────────────────────────────
+
 
 @dataclass
 class TwoWindowResilience:

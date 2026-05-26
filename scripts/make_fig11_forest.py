@@ -66,9 +66,7 @@ def per_region_ours():
         rho, lo, hi, n = boot_spearman(
             df["warming_rate_c_per_decade"], df["retreat_rate_km2_per_year"]
         )
-        rows.append(
-            {"region": rname, "rho": rho, "lo": lo, "hi": hi, "n": n, "source": "ours"}
-        )
+        rows.append({"region": rname, "rho": rho, "lo": lo, "hi": hi, "n": n, "source": "ours"})
     return pd.DataFrame(rows)
 
 
@@ -77,12 +75,8 @@ def per_region_hugonnet():
     rows = []
     for rid, rname in REGIONS:
         sub = matched[matched["region_id"] == rid]
-        rho, lo, hi, n = boot_spearman(
-            sub["warming_rate_c_per_decade"], sub["dmdtda"]
-        )
-        rows.append(
-            {"region": rname, "rho": rho, "lo": lo, "hi": hi, "n": n, "source": "hugonnet"}
-        )
+        rho, lo, hi, n = boot_spearman(sub["warming_rate_c_per_decade"], sub["dmdtda"])
+        rows.append({"region": rname, "rho": rho, "lo": lo, "hi": hi, "n": n, "source": "hugonnet"})
     return pd.DataFrame(rows)
 
 
@@ -103,9 +97,7 @@ def main():
         }
     )
 
-    fig, axes = plt.subplots(
-        1, 2, figsize=(10, 5.2), sharey=True, gridspec_kw={"wspace": 0.08}
-    )
+    fig, axes = plt.subplots(1, 2, figsize=(10, 5.2), sharey=True, gridspec_kw={"wspace": 0.08})
 
     # Y-axis: regions in fixed order
     y_order = [r for _, r in REGIONS]
@@ -117,10 +109,10 @@ def main():
         if np.isnan(rho):
             return "#bbbbbb"
         if rho <= -0.05:
-            return "#1f7a3f"   # green — classical
+            return "#1f7a3f"  # green — classical
         if rho >= 0.05:
-            return "#b03a2e"   # red — sign-flipped
-        return "#7a7a7a"       # grey — null
+            return "#b03a2e"  # red — sign-flipped
+        return "#7a7a7a"  # grey — null
 
     for ax, df, title, xlabel in [
         (

@@ -124,9 +124,7 @@ def bootstrap_rho_ci(
     return (float(np.percentile(rhos, 2.5)), float(np.percentile(rhos, 97.5)))
 
 
-def classify(
-    rho: float, p_bh: float, ci_lo: float, ci_hi: float, floor: float
-) -> str:
+def classify(rho: float, p_bh: float, ci_lo: float, ci_hi: float, floor: float) -> str:
     """Apply the pre-registered rule."""
     if not np.isfinite(p_bh) or not np.isfinite(rho):
         return "NULL"
@@ -173,7 +171,7 @@ for reg in regions:
     rows.append(
         {
             "glacier_region": reg,
-            "n_glaciers": int(len(sub)),
+            "n_glaciers": len(sub),
             "rho": float(rho),
             "p_raw": float(p_raw),
             "ci_lo": float(ci_lo),
@@ -206,8 +204,7 @@ for _, r in res.iterrows():
 # Step 4: Apply objective rule with primary effect-size floor.
 # -----------------------------------------------------------------------------
 res["classification_objective"] = [
-    classify(r.rho, r.p_bh, r.ci_lo, r.ci_hi, EFFECT_FLOOR_PRIMARY)
-    for r in res.itertuples()
+    classify(r.rho, r.p_bh, r.ci_lo, r.ci_hi, EFFECT_FLOOR_PRIMARY) for r in res.itertuples()
 ]
 
 # -----------------------------------------------------------------------------
@@ -240,7 +237,7 @@ print(f"{'region':30s} {'objective':15s} {'heuristic':12s} {'agree':>6s}")
 for _, r in res.iterrows():
     print(
         f"  {r['glacier_region']:28s} {r['classification_objective']:15s} "
-        f"{r['classification_heuristic']:12s} {str(r['agree']):>6s}"
+        f"{r['classification_heuristic']:12s} {r['agree']!s:>6s}"
     )
 
 n_pos = int((res["classification_objective"] == "CSD-POSITIVE").sum())
@@ -354,7 +351,7 @@ summary = {
     "n_boot_primary": N_BOOT_PRIMARY,
     "seed": SEED,
     "min_glaciers_per_region": MIN_GLACIERS,
-    "n_regions_tested": int(len(res)),
+    "n_regions_tested": len(res),
     "n_positive_objective": n_pos,
     "n_negative_objective": n_neg,
     "n_null_objective": n_null,
@@ -478,11 +475,17 @@ print("\n" + "=" * 78)
 print("SUMMARY")
 print("=" * 78)
 print(f"Regions tested        : {len(res)}")
-print(f"CSD-POSITIVE (objective): {n_pos}  -> "
-      + ", ".join(res.loc[res['classification_objective'] == 'CSD-POSITIVE', 'glacier_region']))
-print(f"CSD-NEGATIVE (objective): {n_neg}  -> "
-      + ", ".join(res.loc[res['classification_objective'] == 'CSD-NEGATIVE', 'glacier_region']))
-print(f"NULL         (objective): {n_null} -> "
-      + ", ".join(res.loc[res['classification_objective'] == 'NULL', 'glacier_region']))
+print(
+    f"CSD-POSITIVE (objective): {n_pos}  -> "
+    + ", ".join(res.loc[res["classification_objective"] == "CSD-POSITIVE", "glacier_region"])
+)
+print(
+    f"CSD-NEGATIVE (objective): {n_neg}  -> "
+    + ", ".join(res.loc[res["classification_objective"] == "CSD-NEGATIVE", "glacier_region"])
+)
+print(
+    f"NULL         (objective): {n_null} -> "
+    + ", ".join(res.loc[res["classification_objective"] == "NULL", "glacier_region"])
+)
 print(f"Agreements with collapsed heuristic: {n_agree}/{len(res)}")
 print(f"BH cutoff (largest raw p with p_bh<0.05): {bh_cutoff_raw:.3e}")

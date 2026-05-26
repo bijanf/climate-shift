@@ -22,6 +22,7 @@ Outputs:
   glacier_outputs/paper/feedback_test_results.json
   glacier_outputs/paper/feedback_per_region.csv
 """
+
 from __future__ import annotations
 
 import json
@@ -65,28 +66,33 @@ def main():
     out = {"global": {}, "regions": []}
 
     # ── Global tests ─────────────────────────────────────────────────
-    print("\n=== Global tests (n = {:,}) ===".format(len(df)))
+    print(f"\n=== Global tests (n = {len(df):,}) ===")
     for label, x_col, y_col, expected in [
-        ("T1: rho(retreat, d_albedo)",       ret_col, a_col,  "negative"),
-        ("T2: rho(retreat, d_SWnet)",        ret_col, sw_col, "positive"),
-        ("T3: rho(dT_CRU, d_albedo)",        dt_col,  a_col,  "negative"),
-        ("T3': rho(dT_ERA5, d_albedo)",      dt_era5_col, a_col, "negative"),
-        ("S1: rho(d_albedo, d_SWnet)",       a_col,   sw_col, "negative"),
-        ("S2: rho(dT_CRU, d_SWnet)",         dt_col,  sw_col, "positive"),
+        ("T1: rho(retreat, d_albedo)", ret_col, a_col, "negative"),
+        ("T2: rho(retreat, d_SWnet)", ret_col, sw_col, "positive"),
+        ("T3: rho(dT_CRU, d_albedo)", dt_col, a_col, "negative"),
+        ("T3': rho(dT_ERA5, d_albedo)", dt_era5_col, a_col, "negative"),
+        ("S1: rho(d_albedo, d_SWnet)", a_col, sw_col, "negative"),
+        ("S2: rho(dT_CRU, d_SWnet)", dt_col, sw_col, "positive"),
         ("    rho(dT_CRU, retreat) [headline]", dt_col, ret_col, "negative"),
     ]:
         r, p, n = spearman(df[x_col], df[y_col])
-        ok = (
-            (expected == "negative" and r < 0)
-            or (expected == "positive" and r > 0)
-        )
+        ok = (expected == "negative" and r < 0) or (expected == "positive" and r > 0)
         verdict = "✓" if ok and p < 0.01 else ("?" if ok else "✗")
         print(f"  [{verdict}] {label:42s}  rho={r:+.3f}  p={p:.2e}  n={n:,}  (expected {expected})")
-        out["global"][label] = {"rho": r, "p": p, "n": n, "expected": expected, "ok": bool(ok and p < 0.01)}
+        out["global"][label] = {
+            "rho": r,
+            "p": p,
+            "n": n,
+            "expected": expected,
+            "ok": bool(ok and p < 0.01),
+        }
 
     # ── Per-region ───────────────────────────────────────────────────
     print("\n=== Per-region SAF and coupling ===")
-    print(f"{'rid':>4}  {'name':30s}  {'n':>6}  {'cpl(dT,ret)':>12}  {'rho(ret,da)':>12}  {'rho(dT,da)':>11}  {'mean(da)':>10}")
+    print(
+        f"{'rid':>4}  {'name':30s}  {'n':>6}  {'cpl(dT,ret)':>12}  {'rho(ret,da)':>12}  {'rho(dT,da)':>11}  {'mean(da)':>10}"
+    )
     region_rows = []
     for rid, g in df.groupby("region_id"):
         if len(g) < 30:
@@ -96,16 +102,20 @@ def main():
         rho_ret_a, _, _ = spearman(g[ret_col], g[a_col])
         rho_t_a, _, _ = spearman(g[dt_col], g[a_col])
         mean_da = float(g[a_col].mean())
-        region_rows.append({
-            "region_id": int(rid),
-            "name": name,
-            "n": len(g),
-            "rho_dT_retreat": rho_t_ret,
-            "rho_retreat_dalbedo": rho_ret_a,
-            "rho_dT_dalbedo": rho_t_a,
-            "mean_dalbedo": mean_da,
-        })
-        print(f"{rid:>4}  {name[:30]:30s}  {len(g):>6,}  {rho_t_ret:>+12.3f}  {rho_ret_a:>+12.3f}  {rho_t_a:>+11.3f}  {mean_da:>+10.4f}")
+        region_rows.append(
+            {
+                "region_id": int(rid),
+                "name": name,
+                "n": len(g),
+                "rho_dT_retreat": rho_t_ret,
+                "rho_retreat_dalbedo": rho_ret_a,
+                "rho_dT_dalbedo": rho_t_a,
+                "mean_dalbedo": mean_da,
+            }
+        )
+        print(
+            f"{rid:>4}  {name[:30]:30s}  {len(g):>6,}  {rho_t_ret:>+12.3f}  {rho_ret_a:>+12.3f}  {rho_t_a:>+11.3f}  {mean_da:>+10.4f}"
+        )
 
     out["regions"] = region_rows
 
@@ -117,9 +127,14 @@ def main():
         # equivalently rho(coupling, mean_da) < 0.
         saf_strength = -np.array([r["mean_dalbedo"] for r in region_rows])
         r4, p4 = stats.spearmanr(couplings, saf_strength)
-        print(f"\nT4: across regions, rho[ rho(dT,ret),  -mean(d_albedo) ] = {r4:+.3f}  p={p4:.3f}  (n_regions={len(region_rows)})")
+        print(
+            f"\nT4: across regions, rho[ rho(dT,ret),  -mean(d_albedo) ] = {r4:+.3f}  p={p4:.3f}  (n_regions={len(region_rows)})"
+        )
         out["global"]["T4: cross-region SAF predicts coupling"] = {
-            "rho": float(r4), "p": float(p4), "n": len(region_rows), "expected": "positive",
+            "rho": float(r4),
+            "p": float(p4),
+            "n": len(region_rows),
+            "expected": "positive",
             "ok": bool(r4 > 0 and p4 < 0.10),  # relaxed threshold for n<10
         }
 

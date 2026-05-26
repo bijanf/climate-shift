@@ -28,6 +28,7 @@ Two null distributions for comparison:
 
 Output: glacier_outputs/paper/wp26_neighbor_concordance.{csv,json}
 """
+
 from __future__ import annotations
 
 import json
@@ -99,41 +100,47 @@ def compute_neighbor_discordance(
         keep = (neighbours != i) & np.isfinite(dists)
         neighbours = neighbours[keep]
         if len(neighbours) == 0:
-            rows.append({
-                "glac_id": glacier_id[i],
-                "glacier_region": region[i],
-                "n_neighbors_in_radius": 0,
-                "n_significant_neighbors": 0,
-                "n_opposite_sign": 0,
-                "fraction_opposite": np.nan,
-                "self_sign": int(sign[i]),
-            })
+            rows.append(
+                {
+                    "glac_id": glacier_id[i],
+                    "glacier_region": region[i],
+                    "n_neighbors_in_radius": 0,
+                    "n_significant_neighbors": 0,
+                    "n_opposite_sign": 0,
+                    "fraction_opposite": np.nan,
+                    "self_sign": int(sign[i]),
+                }
+            )
             continue
         # Restrict to significant neighbours
         sig_mask = significant[neighbours]
         sig_neighbours = neighbours[sig_mask]
-        n_sig = int(len(sig_neighbours))
+        n_sig = len(sig_neighbours)
         if n_sig == 0:
-            rows.append({
-                "glac_id": glacier_id[i],
-                "glacier_region": region[i],
-                "n_neighbors_in_radius": int(len(neighbours)),
-                "n_significant_neighbors": 0,
-                "n_opposite_sign": 0,
-                "fraction_opposite": np.nan,
-                "self_sign": int(sign[i]),
-            })
+            rows.append(
+                {
+                    "glac_id": glacier_id[i],
+                    "glacier_region": region[i],
+                    "n_neighbors_in_radius": len(neighbours),
+                    "n_significant_neighbors": 0,
+                    "n_opposite_sign": 0,
+                    "fraction_opposite": np.nan,
+                    "self_sign": int(sign[i]),
+                }
+            )
             continue
         opp = int(np.sum(sign[sig_neighbours] != sign[i]))
-        rows.append({
-            "glac_id": glacier_id[i],
-            "glacier_region": region[i],
-            "n_neighbors_in_radius": int(len(neighbours)),
-            "n_significant_neighbors": n_sig,
-            "n_opposite_sign": opp,
-            "fraction_opposite": opp / n_sig,
-            "self_sign": int(sign[i]),
-        })
+        rows.append(
+            {
+                "glac_id": glacier_id[i],
+                "glacier_region": region[i],
+                "n_neighbors_in_radius": len(neighbours),
+                "n_significant_neighbors": n_sig,
+                "n_opposite_sign": opp,
+                "fraction_opposite": opp / n_sig,
+                "self_sign": int(sign[i]),
+            }
+        )
     return pd.DataFrame(rows)
 
 
@@ -197,8 +204,8 @@ def main() -> int:
     # Sign and significance
     df["sign"] = np.sign(df["ar1_kendall_tau"]).astype(int)
     df["significant"] = (df["ar1_kendall_p"] < ALPHA) & (df["sign"] != 0)
-    print(f"  positive AR1, p<0.05: {int(((df['sign']==1) & df['significant']).sum()):,}")
-    print(f"  negative AR1, p<0.05: {int(((df['sign']==-1) & df['significant']).sum()):,}")
+    print(f"  positive AR1, p<0.05: {int(((df['sign'] == 1) & df['significant']).sum()):,}")
+    print(f"  negative AR1, p<0.05: {int(((df['sign'] == -1) & df['significant']).sum()):,}")
     print(f"  total significant   : {int(df['significant'].sum()):,}")
 
     glacier_id = df["glac_id"].to_numpy()
@@ -211,49 +218,74 @@ def main() -> int:
     # ---------- per-glacier neighbour discordance ----------
     print(f"\nComputing neighbour discordance (k={K_NEIGHBORS}, R={RADIUS_KM} km)...")
     nd = compute_neighbor_discordance(
-        glacier_id, region, lon, lat, sign, significant,
-        k=K_NEIGHBORS, radius_km=RADIUS_KM,
+        glacier_id,
+        region,
+        lon,
+        lat,
+        sign,
+        significant,
+        k=K_NEIGHBORS,
+        radius_km=RADIUS_KM,
     )
 
     # ---------- summarise globally and per region ----------
     valid = nd.dropna(subset=["fraction_opposite"])
-    print(f"\n{len(valid):,} significant glaciers have >=1 significant neighbour in {RADIUS_KM} km.")
+    print(
+        f"\n{len(valid):,} significant glaciers have >=1 significant neighbour in {RADIUS_KM} km."
+    )
     global_mean = float(valid["fraction_opposite"].mean())
     global_median = float(valid["fraction_opposite"].median())
     print(f"\nGlobal mean fraction of OPPOSITE-sign neighbours: {global_mean:.4f}")
     print(f"Global median:                                     {global_median:.4f}")
-    print(f"Chance reference (random sign labels):             0.5000")
+    print("Chance reference (random sign labels):             0.5000")
 
     per_region = (
         valid.groupby("glacier_region")
-        .agg(n=("glac_id", "size"),
-              mean_frac_opposite=("fraction_opposite", "mean"),
-              median_frac_opposite=("fraction_opposite", "median"))
+        .agg(
+            n=("glac_id", "size"),
+            mean_frac_opposite=("fraction_opposite", "mean"),
+            median_frac_opposite=("fraction_opposite", "median"),
+        )
         .reset_index()
         .sort_values("mean_frac_opposite")
     )
     print("\nPer-region mean fraction of opposite-sign neighbours:")
-    with pd.option_context("display.max_rows", None, "display.max_columns", None,
-                            "display.width", 200,
-                            "display.float_format", lambda v: f"{v:.4f}"):
+    with pd.option_context(
+        "display.max_rows",
+        None,
+        "display.max_columns",
+        None,
+        "display.width",
+        200,
+        "display.float_format",
+        lambda v: f"{v:.4f}",
+    ):
         print(per_region.to_string(index=False))
 
     # ---------- spatial-shuffle null ----------
     print(f"\nSpatial-shuffle null ({N_SHUFFLE} permutations)...")
     null_means = spatial_shuffle_null(
-        glacier_id, lon, lat, sign, significant,
-        k=K_NEIGHBORS, radius_km=RADIUS_KM,
-        n_shuffle=N_SHUFFLE, seed=SEED,
+        glacier_id,
+        lon,
+        lat,
+        sign,
+        significant,
+        k=K_NEIGHBORS,
+        radius_km=RADIUS_KM,
+        n_shuffle=N_SHUFFLE,
+        seed=SEED,
     )
     null_means = null_means[np.isfinite(null_means)]
     p_lower = float((null_means <= global_mean).sum() + 1) / (len(null_means) + 1)
-    print(f"  Null distribution: mean = {null_means.mean():.4f}, "
-          f"sd = {null_means.std():.4f}, "
-          f"q05 = {np.percentile(null_means, 5):.4f}, "
-          f"q95 = {np.percentile(null_means, 95):.4f}")
+    print(
+        f"  Null distribution: mean = {null_means.mean():.4f}, "
+        f"sd = {null_means.std():.4f}, "
+        f"q05 = {np.percentile(null_means, 5):.4f}, "
+        f"q95 = {np.percentile(null_means, 95):.4f}"
+    )
     print(f"  Empirical one-sided p-value (observed <= null): p = {p_lower:.4f}")
-    print(f"    interpretation: probability of finding adjacent-sign discordance")
-    print(f"    this LOW under random sign placement")
+    print("    interpretation: probability of finding adjacent-sign discordance")
+    print("    this LOW under random sign placement")
 
     # ---------- output ----------
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
@@ -269,7 +301,7 @@ def main() -> int:
             "seed": SEED,
         },
         "n_significant_total": int(significant.sum()),
-        "n_with_significant_neighbour": int(len(valid)),
+        "n_with_significant_neighbour": len(valid),
         "global_mean_fraction_opposite_sign": global_mean,
         "global_median_fraction_opposite_sign": global_median,
         "chance_reference": 0.5,
@@ -288,7 +320,12 @@ def main() -> int:
         "per_region": per_region.to_dict(orient="records"),
     }
     with open(OUT_JSON, "w") as f:
-        json.dump(summary, f, indent=2, default=lambda v: None if (isinstance(v, float) and not np.isfinite(v)) else v)
+        json.dump(
+            summary,
+            f,
+            indent=2,
+            default=lambda v: None if (isinstance(v, float) and not np.isfinite(v)) else v,
+        )
 
     print()
     print(f"Wrote {OUT_CSV}")

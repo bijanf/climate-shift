@@ -27,7 +27,6 @@ Outputs:
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -73,7 +72,9 @@ h1["h1_reject"] = h1_reject_new
 # Regression check
 max_diff = float(np.max(np.abs(h1["h1_p_bh"].to_numpy() - h1["h1_p_bh_existing"].to_numpy())))
 print(f"[H1] max |p_bh_new - p_bh_existing| = {max_diff:.3e}")
-mismatch_idx = np.where(np.abs(h1["h1_p_bh"].to_numpy() - h1["h1_p_bh_existing"].to_numpy()) > 1e-9)[0]
+mismatch_idx = np.where(
+    np.abs(h1["h1_p_bh"].to_numpy() - h1["h1_p_bh_existing"].to_numpy()) > 1e-9
+)[0]
 if len(mismatch_idx) > 0:
     for i in mismatch_idx:
         print(
@@ -160,8 +161,13 @@ raw.to_csv(OUT_RAW, index=False)
 
 bh = (
     h1[["glacier_region", "n_glaciers", "h1_p_raw", "h1_p_bh", "h1_reject"]]
-    .merge(h2[["glacier_region", "n_delta_rho", "h2_p_raw", "h2_p_bh", "h2_reject"]], on="glacier_region")
-    .merge(h3[["glacier_region", "h3_dBIC", "h3_p_raw", "h3_p_bh", "h3_reject"]], on="glacier_region")
+    .merge(
+        h2[["glacier_region", "n_delta_rho", "h2_p_raw", "h2_p_bh", "h2_reject"]],
+        on="glacier_region",
+    )
+    .merge(
+        h3[["glacier_region", "h3_dBIC", "h3_p_raw", "h3_p_bh", "h3_reject"]], on="glacier_region"
+    )
 )
 bh.to_csv(OUT_BH, index=False)
 
@@ -175,9 +181,17 @@ print("=" * 110)
 fmt = "{:<26s} {:>8s} {:>11s} {:>11s} {:>5s} | {:>11s} {:>11s} {:>5s} | {:>11s} {:>11s} {:>5s}"
 print(
     fmt.format(
-        "region", "n", "H1_p_raw", "H1_p_bh", "H1_R",
-        "H2_p_raw", "H2_p_bh", "H2_R",
-        "H3_p_raw", "H3_p_bh", "H3_R",
+        "region",
+        "n",
+        "H1_p_raw",
+        "H1_p_bh",
+        "H1_R",
+        "H2_p_raw",
+        "H2_p_bh",
+        "H2_R",
+        "H3_p_raw",
+        "H3_p_bh",
+        "H3_R",
     )
 )
 print("-" * 110)

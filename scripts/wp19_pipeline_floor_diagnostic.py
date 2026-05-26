@@ -25,6 +25,7 @@ Regression gate: at the production cell (AR(1) φ=0.4, poly-2, w=15,
 n=40, 1000 reps) the FP rate must land at 0.22 ± 0.03; otherwise exit
 with non-zero status.
 """
+
 from __future__ import annotations
 
 import json
@@ -33,35 +34,38 @@ from pathlib import Path
 
 # Vector PDF backend for Springer Nature submission — must precede pyplot.
 import matplotlib
-matplotlib.use("pdf")  # noqa: E402
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-from matplotlib.patches import Rectangle  # noqa: E402
+
+matplotlib.use("pdf")
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.patches import Rectangle
 
 # Make the project importable regardless of where this script is launched.
 PROJECT_ROOT = Path("/home/bijanf/Documents/climate_shift")
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from glacier_toolkit.analyze import resilience_mass as rm  # noqa: E402
+from glacier_toolkit.analyze import resilience_mass as rm
 
 # Springer Nature matplotlib recipe (per user-global CLAUDE.md).
-plt.rcParams.update({
-    "font.family": "sans-serif",
-    "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
-    "font.size": 6,
-    "axes.labelsize": 7,
-    "axes.titlesize": 7,
-    "xtick.labelsize": 6,
-    "ytick.labelsize": 6,
-    "legend.fontsize": 6,
-    "figure.dpi": 300,
-    "savefig.dpi": 300,
-    "savefig.format": "pdf",
-    "pdf.fonttype": 42,
-    "ps.fonttype": 42,
-})
+plt.rcParams.update(
+    {
+        "font.family": "sans-serif",
+        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+        "font.size": 6,
+        "axes.labelsize": 7,
+        "axes.titlesize": 7,
+        "xtick.labelsize": 6,
+        "ytick.labelsize": 6,
+        "legend.fontsize": 6,
+        "figure.dpi": 300,
+        "savefig.dpi": 300,
+        "savefig.format": "pdf",
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+    }
+)
 
 OUT_CSV = PROJECT_ROOT / "glacier_outputs" / "paper" / "empirical_floor_diagnostic.csv"
 OUT_JSON = PROJECT_ROOT / "glacier_outputs" / "paper" / "empirical_floor_diagnostic_summary.json"
@@ -127,16 +131,18 @@ def run_sweep() -> pd.DataFrame:
                     window_length=window_length,
                 )
                 se = float(np.sqrt(fp * (1.0 - fp) / N_REPS))
-                rows.append(dict(
-                    noise_model=noise_model,
-                    phi_or_NA="NA" if phi is None else f"{phi:.1f}",
-                    detrend=detrend_kind,
-                    window=window_length,
-                    n=N_YEARS,
-                    n_reps=N_REPS,
-                    fp_rate=fp,
-                    fp_se=se,
-                ))
+                rows.append(
+                    dict(
+                        noise_model=noise_model,
+                        phi_or_NA="NA" if phi is None else f"{phi:.1f}",
+                        detrend=detrend_kind,
+                        window=window_length,
+                        n=N_YEARS,
+                        n_reps=N_REPS,
+                        fp_rate=fp,
+                        fp_se=se,
+                    )
+                )
                 cell_idx += 1
                 print(
                     f"  [{cell_idx:3d}/{n_cells}] noise={noise_model:>14s} "
@@ -152,6 +158,7 @@ def run_sweep() -> pd.DataFrame:
 # Headline summary + pre-committed interpretation
 # ─────────────────────────────────────────────────────────────────────
 
+
 def _lookup(df: pd.DataFrame, **kw) -> float:
     q = df
     for k, v in kw.items():
@@ -161,9 +168,7 @@ def _lookup(df: pd.DataFrame, **kw) -> float:
 
 
 def build_summary(df: pd.DataFrame) -> dict:
-    production_fp_rate = _lookup(
-        df, noise_model="iid_gaussian", detrend="poly2", window=15
-    )
+    production_fp_rate = _lookup(df, noise_model="iid_gaussian", detrend="poly2", window=15)
     production_AR1_fp_rate = _lookup(
         df, noise_model="ar1", phi_or_NA="0.4", detrend="poly2", window=15
     )
@@ -218,6 +223,7 @@ def build_summary(df: pd.DataFrame) -> dict:
 # Figure — 4-panel heatmap
 # ─────────────────────────────────────────────────────────────────────
 
+
 def _noise_row_label(model: str, phi_or_na: str) -> str:
     if model == "iid_gaussian":
         return "iid N(0,1)"
@@ -229,14 +235,14 @@ def _noise_row_label(model: str, phi_or_na: str) -> str:
 def make_figure(df: pd.DataFrame) -> None:
     # 2-column Nature width = 180 mm = 7.09 in.
     fig, axes = plt.subplots(
-        1, 4, figsize=(7.09, 2.4),
+        1,
+        4,
+        figsize=(7.09, 2.4),
         gridspec_kw=dict(wspace=0.18, right=0.90),
         sharey=True,
     )
     # Build the row order (noise) and column order (window).
-    noise_keys = [
-        (m, "NA" if p is None else f"{p:.1f}") for m, p in NOISE_MODELS
-    ]
+    noise_keys = [(m, "NA" if p is None else f"{p:.1f}") for m, p in NOISE_MODELS]
     row_labels = [_noise_row_label(m, p) for m, p in noise_keys]
     col_labels = [str(w) for w in WINDOWS]
 
@@ -251,12 +257,19 @@ def make_figure(df: pd.DataFrame) -> None:
         for i, (m, p) in enumerate(noise_keys):
             for j, w in enumerate(WINDOWS):
                 grid[i, j] = _lookup(
-                    df, noise_model=m, phi_or_NA=p,
-                    detrend=detrend_kind, window=w,
+                    df,
+                    noise_model=m,
+                    phi_or_NA=p,
+                    detrend=detrend_kind,
+                    window=w,
                 )
         im = ax.imshow(
-            grid, aspect="auto", origin="upper",
-            cmap="viridis", vmin=vmin, vmax=vmax,
+            grid,
+            aspect="auto",
+            origin="upper",
+            cmap="viridis",
+            vmin=vmin,
+            vmax=vmax,
         )
         images.append(im)
         ax.set_xticks(range(len(WINDOWS)))
@@ -272,8 +285,12 @@ def make_figure(df: pd.DataFrame) -> None:
                 col_idx = WINDOWS.index(15)
                 row_idx = noise_keys.index(("ar1", "0.4"))
                 rect = Rectangle(
-                    (col_idx - 0.5, row_idx - 0.5), 1.0, 1.0,
-                    fill=False, edgecolor="red", linewidth=0.9,
+                    (col_idx - 0.5, row_idx - 0.5),
+                    1.0,
+                    1.0,
+                    fill=False,
+                    edgecolor="red",
+                    linewidth=0.9,
                 )
                 ax.add_patch(rect)
             except ValueError:
@@ -292,6 +309,7 @@ def make_figure(df: pd.DataFrame) -> None:
 # Main
 # ─────────────────────────────────────────────────────────────────────
 
+
 def main() -> int:
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     OUT_FIG.parent.mkdir(parents=True, exist_ok=True)
@@ -301,10 +319,11 @@ def main() -> int:
     print(f"[wp19] wrote {OUT_CSV}  ({len(df)} rows)")
 
     summary = build_summary(df)
-    print(f"[wp19] production iid-Gaussian FP (poly2, w=15) = "
-          f"{summary['production_fp_rate']:.3f}")
-    print(f"[wp19] production AR(1) φ=0.4 FP   (poly2, w=15) = "
-          f"{summary['production_AR1_fp_rate']:.3f}")
+    print(f"[wp19] production iid-Gaussian FP (poly2, w=15) = {summary['production_fp_rate']:.3f}")
+    print(
+        f"[wp19] production AR(1) φ=0.4 FP   (poly2, w=15) = "
+        f"{summary['production_AR1_fp_rate']:.3f}"
+    )
     print(f"[wp19] interpretation branch: {summary['interpretation']}")
 
     with open(OUT_JSON, "w") as fh:
@@ -325,17 +344,26 @@ def main() -> int:
     # call sites.
     rng_check = np.random.default_rng(GLOBAL_SEED)
     p_w10 = rm.empirical_null_fp_rate(
-        n_years=N_YEARS, phi=0.4, n_surrogates=N_REPS, window=10,
-        detrend_method="poly2", alpha=0.05, seed=GLOBAL_SEED,
+        n_years=N_YEARS,
+        phi=0.4,
+        n_surrogates=N_REPS,
+        window=10,
+        detrend_method="poly2",
+        alpha=0.05,
+        seed=GLOBAL_SEED,
     )
     ref = 0.225
     tol = 0.03
     status = "PASS" if abs(p_w10 - ref) <= tol else "FAIL"
-    print(f"REGRESSION CHECK: production AR(1) FP @ w=10 = {p_w10:.3f} vs "
-          f"reference {ref:.3f} → {status}")
+    print(
+        f"REGRESSION CHECK: production AR(1) FP @ w=10 = {p_w10:.3f} vs "
+        f"reference {ref:.3f} → {status}"
+    )
     # Also surface the redefined-production-cell value (w=15) for the record.
-    print(f"  (note: at the WP19 redefined production w=15 cell, "
-          f"AR(1) FP = {summary['production_AR1_fp_rate']:.3f})")
+    print(
+        f"  (note: at the WP19 redefined production w=15 cell, "
+        f"AR(1) FP = {summary['production_AR1_fp_rate']:.3f})"
+    )
     if status == "FAIL":
         return 1
     return 0

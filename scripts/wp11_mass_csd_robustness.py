@@ -23,6 +23,7 @@ This script answers with three honest checks:
 Run from repo root:
     python -m scripts.wp11_mass_csd_robustness
 """
+
 from __future__ import annotations
 
 import json
@@ -96,6 +97,7 @@ OUT_FIG = ROOT / "paper/figures/fig_mass_csd_robustness.pdf"
 # Helpers
 # ─────────────────────────────────────────────────────────────────────
 
+
 def csd_tau_from_series(smb: np.ndarray) -> tuple[float, float, np.ndarray, np.ndarray]:
     """Run the full Boers pipeline on one regional-mean SMB series.
 
@@ -168,9 +170,7 @@ def ar1_surrogate_taus(
     return taus
 
 
-def logo_taus(
-    mass_df: pd.DataFrame, region: str
-) -> tuple[np.ndarray, list[str]]:
+def logo_taus(mass_df: pd.DataFrame, region: str) -> tuple[np.ndarray, list[str]]:
     """Leave-one-glacier-out distribution of τ for ``region``.
 
     For each unique glac_id in the region, drop it from the long table,
@@ -199,6 +199,7 @@ def logo_taus(
 # ─────────────────────────────────────────────────────────────────────
 # Main
 # ─────────────────────────────────────────────────────────────────────
+
 
 def main() -> None:
     rng = np.random.default_rng(SEED)
@@ -301,9 +302,8 @@ def main() -> None:
             f"median={logo_p50:+.3f}  95%={logo_p95:+.3f}  max={logo_max:+.3f}  "
             f"IQR={logo_iqr:.3f}  sign_flip={sign_flip}"
         )
-        logo_interp = (
-            f"IQR={logo_iqr:.3f}; "
-            + ("sign flips for ≥1 glacier (fragile)" if sign_flip else "no sign flip (robust)")
+        logo_interp = f"IQR={logo_iqr:.3f}; " + (
+            "sign flips for ≥1 glacier (fragile)" if sign_flip else "no sign flip (robust)"
         )
         rows.append(
             dict(
@@ -344,7 +344,7 @@ def main() -> None:
             p_value_iid=float(p_iid),
             phi_estimated=float(phi_hat),
             sigma_estimated=float(sigma_hat),
-            n_years=int(len(smb)),
+            n_years=len(smb),
             n_glaciers=int(n_glac),
             p_surrogate=float(p_surr),
             surrogate_null_median=float(np.median(finite_surr)),
@@ -355,7 +355,7 @@ def main() -> None:
             bootstrap_L5_ci_hi=float(boot_at[5][2]),
             bootstrap_L10_ci_lo=float(boot_at[10][1]),
             bootstrap_L10_ci_hi=float(boot_at[10][2]),
-            logo_n=int(len(flog)),
+            logo_n=len(flog),
             logo_min=logo_min,
             logo_p05=logo_p05,
             logo_p50=logo_p50,
@@ -387,9 +387,7 @@ def main() -> None:
     # ─────────────────────────────────────────────────────────────
     # Figure
     # ─────────────────────────────────────────────────────────────
-    fig, axes = plt.subplots(
-        3, 3, figsize=(180 / 25.4, 130 / 25.4), constrained_layout=True
-    )
+    fig, axes = plt.subplots(3, 3, figsize=(180 / 25.4, 130 / 25.4), constrained_layout=True)
     panel_letters = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
     p_i = 0
 
@@ -404,8 +402,12 @@ def main() -> None:
         ax.set_ylabel("SMB resid. (m w.e./yr)")
         ax.set_title(REGION_DISPLAY[region])
         ax.text(
-            -0.18, 1.05, panel_letters[p_i], transform=ax.transAxes,
-            fontsize=8, fontweight="bold",
+            -0.18,
+            1.05,
+            panel_letters[p_i],
+            transform=ax.transAxes,
+            fontsize=8,
+            fontweight="bold",
         )
         p_i += 1
 
@@ -418,8 +420,12 @@ def main() -> None:
         ax.set_xlabel("year (window centre)")
         ax.set_ylabel("rolling AR1")
         ax.text(
-            -0.22, 1.05, panel_letters[p_i], transform=ax.transAxes,
-            fontsize=8, fontweight="bold",
+            -0.22,
+            1.05,
+            panel_letters[p_i],
+            transform=ax.transAxes,
+            fontsize=8,
+            fontweight="bold",
         )
         p_i += 1
 
@@ -427,12 +433,20 @@ def main() -> None:
         ax = axes[r_idx, 2]
         bins = np.linspace(-1, 1, 41)
         ax.hist(
-            d["boot_L8"], bins=bins, color="#1f77b4", alpha=0.45,
-            label="block boot. (L=8)", density=True,
+            d["boot_L8"],
+            bins=bins,
+            color="#1f77b4",
+            alpha=0.45,
+            label="block boot. (L=8)",
+            density=True,
         )
         ax.hist(
-            d["surr_taus"], bins=bins, color="#7f7f7f", alpha=0.45,
-            label="AR(1) surrogate", density=True,
+            d["surr_taus"],
+            bins=bins,
+            color="#7f7f7f",
+            alpha=0.45,
+            label="AR(1) surrogate",
+            density=True,
         )
         ax.axvline(d["tau_obs"], color="k", lw=1.0)
         ax.set_xlabel(r"Kendall $\tau$")
@@ -440,8 +454,12 @@ def main() -> None:
         ax.set_xlim(-1, 1)
         ax.legend(frameon=False, loc="upper left")
         ax.text(
-            -0.22, 1.05, panel_letters[p_i], transform=ax.transAxes,
-            fontsize=8, fontweight="bold",
+            -0.22,
+            1.05,
+            panel_letters[p_i],
+            transform=ax.transAxes,
+            fontsize=8,
+            fontweight="bold",
         )
         p_i += 1
 

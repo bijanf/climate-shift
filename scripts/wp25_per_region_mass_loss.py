@@ -19,6 +19,7 @@ regions with available mass-balance data, extracts:
 No new data acquisition. Uses the cached Dussaillant 2025 CSV via
 `glacier_toolkit.analyze.resilience_mass.regional_mean_smb`.
 """
+
 from __future__ import annotations
 
 import json
@@ -93,38 +94,52 @@ def main() -> int:
         #   in Gt: divide by 1e9 (Mg).  area_m2 = area_km2 * 1e6.
         # Convention: positive Gt = mass lost (so flip sign of cum).
         total_gt = -cum * area_km2 * 1.0e6 / 1.0e9  # using water density (1.0 Mg/m3)
-        rows.append({
-            "glacier_region": region,
-            "n_years": int(np.isfinite(smb).sum()),
-            "mean_area_km2": area_km2,
-            "cum_smb_m_we": cum,
-            "trend_slope_m_we_yr2": slope,
-            "trend_slope_lo": slope_lo,
-            "trend_slope_hi": slope_hi,
-            "total_mass_loss_gt": total_gt,
-        })
+        rows.append(
+            {
+                "glacier_region": region,
+                "n_years": int(np.isfinite(smb).sum()),
+                "mean_area_km2": area_km2,
+                "cum_smb_m_we": cum,
+                "trend_slope_m_we_yr2": slope,
+                "trend_slope_lo": slope_lo,
+                "trend_slope_hi": slope_hi,
+                "total_mass_loss_gt": total_gt,
+            }
+        )
 
     df = pd.DataFrame(rows).sort_values("cum_smb_m_we").reset_index(drop=True)
 
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT_CSV, index=False)
     with open(OUT_JSON, "w") as f:
-        json.dump({
-            "metadata": {
-                "script": "scripts/wp25_per_region_mass_loss.py",
-                "year_min": YEAR_MIN,
-                "year_max": YEAR_MAX,
-                "n_boot": N_BOOT,
-                "seed": SEED,
-                "ice_density_for_gt_conversion": ICE_DENSITY_MG_PER_M3,
-                "sign_convention": "cum_smb_m_we negative = net mass loss; total_mass_loss_gt positive = mass lost",
+        json.dump(
+            {
+                "metadata": {
+                    "script": "scripts/wp25_per_region_mass_loss.py",
+                    "year_min": YEAR_MIN,
+                    "year_max": YEAR_MAX,
+                    "n_boot": N_BOOT,
+                    "seed": SEED,
+                    "ice_density_for_gt_conversion": ICE_DENSITY_MG_PER_M3,
+                    "sign_convention": "cum_smb_m_we negative = net mass loss; total_mass_loss_gt positive = mass lost",
+                },
+                "regions": df.to_dict(orient="records"),
             },
-            "regions": df.to_dict(orient="records"),
-        }, f, indent=2, default=lambda v: None if (isinstance(v, float) and not np.isfinite(v)) else v)
+            f,
+            indent=2,
+            default=lambda v: None if (isinstance(v, float) and not np.isfinite(v)) else v,
+        )
 
-    with pd.option_context("display.max_rows", None, "display.max_columns", None,
-                            "display.width", 200,
-                            "display.float_format", lambda v: f"{v:+.4g}"):
+    with pd.option_context(
+        "display.max_rows",
+        None,
+        "display.max_columns",
+        None,
+        "display.width",
+        200,
+        "display.float_format",
+        lambda v: f"{v:+.4g}",
+    ):
         print(df.to_string(index=False))
 
     print()

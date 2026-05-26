@@ -22,6 +22,7 @@ regime-shift years.
 ``glacier_outputs/paper/fig_regime_shifts.png`` — per-region histogram
 of regime-shift years overlaid with the regional median.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -29,7 +30,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 RES = ROOT / "glacier_resilience_metrics.csv"
@@ -65,12 +65,12 @@ def gmm_bimodality(values: np.ndarray, seed: int = 0):
     x = np.asarray(values, dtype=float)
     x = x[np.isfinite(x)]
     if len(x) < 30:
-        return dict(dBIC=np.nan, ashman_D=np.nan,
-                    mean_lo=np.nan, mean_hi=np.nan, w_lo=np.nan, w_hi=np.nan)
+        return dict(
+            dBIC=np.nan, ashman_D=np.nan, mean_lo=np.nan, mean_hi=np.nan, w_lo=np.nan, w_hi=np.nan
+        )
     X = x.reshape(-1, 1)
     g1 = GaussianMixture(n_components=1, random_state=seed).fit(X)
-    g2 = GaussianMixture(n_components=2, random_state=seed,
-                         n_init=4, max_iter=400).fit(X)
+    g2 = GaussianMixture(n_components=2, random_state=seed, n_init=4, max_iter=400).fit(X)
     dBIC = g2.bic(X) - g1.bic(X)
     mu = g2.means_.ravel()
     sd = np.sqrt(g2.covariances_.ravel())
@@ -80,7 +80,7 @@ def gmm_bimodality(values: np.ndarray, seed: int = 0):
     sd_lo, sd_hi = sd[order]
     w_lo, w_hi = w[order]
     # Ashman's D = sqrt(2) * |mu1 - mu2| / sqrt(sd1^2 + sd2^2)
-    ashman = np.sqrt(2) * abs(mu_hi - mu_lo) / np.sqrt(sd_lo ** 2 + sd_hi ** 2)
+    ashman = np.sqrt(2) * abs(mu_hi - mu_lo) / np.sqrt(sd_lo**2 + sd_hi**2)
     return dict(
         dBIC=float(dBIC),
         ashman_D=float(ashman),
@@ -94,6 +94,7 @@ def gmm_bimodality(values: np.ndarray, seed: int = 0):
 # ─────────────────────────────────────────────────────────────────────
 # Main
 # ─────────────────────────────────────────────────────────────────────
+
 
 def main():
     df = pd.read_csv(RES)
@@ -113,7 +114,7 @@ def main():
         cap = np.percentile(retreat_rates, 99)
         retreat_rates = retreat_rates[retreat_rates <= cap]
 
-        bim = gmm_bimodality(retreat_rates, seed=hash(r) & 0xffff)
+        bim = gmm_bimodality(retreat_rates, seed=hash(r) & 0xFFFF)
         rs_years = g.regime_shift_year.values
         rs_p = g.regime_shift_p.values
         sig = rs_p < 0.10
@@ -149,8 +150,7 @@ def main():
     n_regions = len(summary)
     n_cols = 3
     n_rows = int(np.ceil(n_regions / n_cols))
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(11, 1.8 * n_rows), dpi=130,
-                             sharex=True)
+    fig, axes = plt.subplots(n_rows, n_cols, figsize=(11, 1.8 * n_rows), dpi=130, sharex=True)
     axes = np.atleast_2d(axes).ravel()
     plt.subplots_adjust(hspace=0.45, wspace=0.20, left=0.06, right=0.98, top=0.96, bottom=0.07)
 
@@ -159,10 +159,15 @@ def main():
         ax = axes[i]
         g = df[df.glacier_region == row.region]
         rs = g.regime_shift_year.values
-        sig_mask = (g.regime_shift_p.values < 0.10)
+        sig_mask = g.regime_shift_p.values < 0.10
         ax.hist(rs, bins=bins, color="#cccccc", edgecolor="none")
-        ax.hist(rs[sig_mask], bins=bins, color="#9D0208", edgecolor="none",
-                label=f"p<0.10  (n={int(sig_mask.sum()):,})")
+        ax.hist(
+            rs[sig_mask],
+            bins=bins,
+            color="#9D0208",
+            edgecolor="none",
+            label=f"p<0.10  (n={int(sig_mask.sum()):,})",
+        )
         ax.axvline(row.regime_shift_q50, color="#0F4C5C", lw=1.2, ls="--")
         ax.set_title(
             f"{row.region}  (n={int(row.n_glaciers):,})\n"
