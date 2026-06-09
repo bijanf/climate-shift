@@ -8,12 +8,12 @@ build-backend = "hatchling.build"
 [project]
 name = "glacier-toolkit"
 version = "0.1.0"
-description = "Reproducibility codebase for the Holocene-departure glacier-mass-loss analysis (Fallah, NC submission). Per-region satellite area pipeline, AR1/CSD diagnostics, and figure builders for manuscript v2."
+description = "Toolkit for downloading and analysing global mountain-glacier area change from satellite imagery: per-region area time series, AR1/critical-slowing-down diagnostics, surrogate tests, and figure builders."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [
-    { name = "Bijan Fallah", email = "bijan.fallah@gmail.com" },
+    { name = "Bijan Fallah", email = "bijan.fallah01@gmail.com" },
 ]
 keywords = [
     "glacier",
@@ -72,8 +72,7 @@ gee = [
     "earthengine-api>=0.1.380",
 ]
 paper = [
-    # LaTeX-rendering and PDF figure dependencies used by scripts/make_fig_*.py
-    "seaborn>=0.13",
+    # Extra statistics deps used by the figure builders and analysis work-packages
     "statsmodels>=0.14",
 ]
 dev = [
@@ -118,8 +117,6 @@ packages = ["glacier_toolkit", "glacier_toolkit/validate"]
 line-length = 100
 target-version = "py310"
 extend-exclude = [
-    "plot_climate_shift.py",   # legacy script — has 1k+ lines, gradual cleanup
-    "plot_climate_maps.py",    # legacy script — gradual cleanup
     "build",
     "dist",
     ".venv",
@@ -154,9 +151,9 @@ ignore = [
 "tests/*" = ["E402", "F401", "F811"]  # test files allow more flexibility
 "glacier_toolkit/pipelines/*" = ["E402"]  # pipelines do imports inside functions
 "__init__.py" = ["F401"]  # unused imports OK in init files
-# Research/analysis scripts (one-shot manuscript pipelines). These produce
-# the figures and numbers cited in paper/manuscript_v2.tex. Linted, but with
-# a pragmatic ruleset that tolerates research-code idioms.
+# Research/analysis scripts (one-shot pipelines). These produce the figures
+# and summary numbers from the analysis. Linted, but with a pragmatic ruleset
+# that tolerates research-code idioms.
 "scripts/*" = [
     "E402",   # matplotlib backend often set before pyplot import
     "E702",   # one-line semicolons used for compact figure config
@@ -184,8 +181,6 @@ ignore_missing_imports = true
 no_implicit_optional = false
 check_untyped_defs = true
 exclude = [
-    "plot_climate_shift.py",
-    "plot_climate_maps.py",
     "build",
     "dist",
 ]
@@ -227,7 +222,6 @@ omit = [
     "*/pipelines/*",     # pipelines are CLI entrypoints, hard to test
     "*/__init__.py",
     "*/acquire/landsat.py",  # requires GEE
-    "*/acquire/sentinel.py", # requires CDSE
 ]
 
 [tool.coverage.report]

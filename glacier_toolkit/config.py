@@ -1,9 +1,9 @@
 """
-Global configuration for the Glacier Retreat Monitoring Toolkit.
+Global configuration for the glacier toolkit.
 
-Defines paths, visual theme tokens (matching the existing climate_shift project),
-Instagram dimensions, and a registry of 18+ notable glaciers spanning every
-glaciated region on Earth.
+Defines filesystem paths, plotting theme tokens, and a registry of notable
+glaciers (name, region, bounding box, hemisphere/season, terminus type)
+spanning every glaciated region on Earth, used to drive satellite queries.
 """
 
 from pathlib import Path
@@ -42,7 +42,7 @@ for d in (
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Dark theme design tokens (matching plot_climate_shift.py & plot_climate_maps.py)
+# Plotting theme design tokens
 # ══════════════════════════════════════════════════════════════════════════════
 
 C_BG = "#0F1419"  # near-black background
@@ -60,7 +60,7 @@ C_ICE_GHOST = "#A8D8EA66"  # same but 40% alpha (hex RGBA) for ghost overlays
 C_LAKE = "#1976D2"  # deep blue for glacial lakes
 C_ROCK = "#5D4037"  # exposed bedrock brown
 C_MELTWATER = "#0D47A1"  # dark blue for meltwater channels
-C_LAND = "#1E2630"  # dark land fill (matching plot_climate_maps.py)
+C_LAND = "#1E2630"  # dark land fill
 
 FONT_FAMILY = "sans-serif"
 FONT_STACK = ["DejaVu Sans", "Helvetica", "Arial"]
@@ -76,7 +76,7 @@ IG_FIG = (IG_W / IG_DPI, IG_H / IG_DPI)  # (7.2, 9.0) inches
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# Statistical defaults (matching plot_climate_shift.py)
+# Statistical defaults
 # ══════════════════════════════════════════════════════════════════════════════
 
 BOOTSTRAP_N = 10_000

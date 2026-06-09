@@ -131,6 +131,7 @@ def _draw_cell(ax, glac_info: dict, master: pd.DataFrame) -> None:
     annual["A_norm"] = annual["ice_area_km2"] / A_base
 
     color = CLASSICAL if glac_info["regime"] == "classical" else BUFFERED
+    y_hi = max(1.10, float(annual["A_norm"].max()) + 0.05)
     ax.plot(
         annual["year"],
         annual["A_norm"],
@@ -141,7 +142,7 @@ def _draw_cell(ax, glac_info: dict, master: pd.DataFrame) -> None:
         markerfacecolor=color,
         markeredgewidth=0,
     )
-    ax.fill_between(annual["year"], annual["A_norm"], 1.05, color=color, alpha=0.06, lw=0)
+    ax.fill_between(annual["year"], annual["A_norm"], y_hi, color=color, alpha=0.06, lw=0)
     ax.axhline(1.0, color=TEXT_DIM, lw=0.5, ls=(0, (3, 2)), alpha=0.4)
 
     # Pettitt change-point from master table
@@ -193,8 +194,8 @@ def _draw_cell(ax, glac_info: dict, master: pd.DataFrame) -> None:
     # the caller to log.
 
     ax.set_xlim(1985, 2024)
-    y_lo = min(0.20, max(0.0, annual["A_norm"].min() - 0.1))
-    ax.set_ylim(y_lo, 1.10)
+    y_lo = max(0.0, float(annual["A_norm"].min()) - 0.05)
+    ax.set_ylim(y_lo, y_hi)
     ax.tick_params(axis="both", labelsize=7.5)
 
 
@@ -216,13 +217,6 @@ def main() -> None:
             ax.set_ylabel(r"$A(t)\,/\,A_{1985}$")
         if r == 1:
             ax.set_xlabel("year")
-
-    fig.suptitle(
-        "Annual area trajectories of six pre-registered iconic glaciers, 1985–2024",
-        fontsize=11,
-        y=0.99,
-        weight="bold",
-    )
 
     fig.savefig(OUT_PDF, bbox_inches="tight", dpi=300)
     fig.savefig(OUT_PNG, bbox_inches="tight", dpi=300)

@@ -1,4 +1,4 @@
-"""glacier_toolkit — analysis pipeline behind paper/manuscript_v2.pdf.
+"""glacier_toolkit — satellite glacier-area acquisition and analysis pipeline.
 
 Modules
 -------
@@ -10,8 +10,8 @@ analyze    NDSI classification, glacier area time series, multivariate
 validate   Cross-validation against Hugonnet 2021 mass-balance and GLIMS
            area reconstructions.
 visualize  Manuscript figure helpers (paper_figures, scale_figures).
-pipelines  Composable CLI entry points used to regenerate every number
-           and figure in the manuscript.
+pipelines  Composable CLI entry points used to regenerate the analysis
+           outputs (per-region CSVs) and figures end to end.
 """
 
 __version__ = "0.1.0"

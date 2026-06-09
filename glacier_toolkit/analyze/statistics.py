@@ -1,12 +1,10 @@
 """
 Statistical utilities for glacier analysis.
 
-Matches the statistical rigor of the existing climate_shift project:
+Provides:
   - Bootstrap resampling (10,000 iterations, seed=42, percentile CIs)
   - Welch's t-test for period comparison
   - Mann-Kendall trend test for monotonic glacier retreat detection
-
-Adapted from plot_climate_shift.py:177-187.
 """
 
 import numpy as np
@@ -17,8 +15,6 @@ from ..config import BOOTSTRAP_N, BOOTSTRAP_SEED, CI_LEVEL
 
 def bootstrap_ci(a, b, n_boot=BOOTSTRAP_N, ci=CI_LEVEL, seed=BOOTSTRAP_SEED):
     """Bootstrap 95% CI for the difference of means (b - a).
-
-    Direct port from plot_climate_shift.py:177-187.
 
     Parameters
     ----------
@@ -180,8 +176,6 @@ def mann_kendall_test(values):
 
 def welch_ttest(a, b):
     """Welch's t-test for comparing two periods.
-
-    Matching the pattern from plot_climate_shift.py:285.
 
     Parameters
     ----------

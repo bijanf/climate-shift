@@ -101,7 +101,6 @@ Reference issues with `#NNN` when relevant: `Fix #42: glacier name with slash br
 2. Required fields: `name`, `region`, `lat`, `lon`, `bbox`, `hemisphere`, `season`, `notes`
 3. Use the appropriate season constant (`SEASON_NH_SUMMER`, `SEASON_SH_SUMMER`, or a custom dry-season list for tropical glaciers)
 4. Add a test to `tests/test_config.py` if your glacier introduces a new edge case
-5. Update `docs/QUICKSTART.md` if it's a particularly notable example
 
 ## Adding a new analysis module
 
@@ -113,7 +112,7 @@ Reference issues with `#NNN` when relevant: `Fix #42: glacier name with slash br
 
 ## Reporting security issues
 
-If you discover a security vulnerability, please email bijan.fallah@gmail.com directly rather than opening a public issue.
+If you discover a security vulnerability, please email bijan.fallah01@gmail.com directly rather than opening a public issue.
 
 ## Code of conduct
 
