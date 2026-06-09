@@ -13,6 +13,18 @@ import pytest
 
 from glacier_toolkit.analyze import resilience_mass as rm
 
+# The Dussaillant (2025) mass-balance table (>1M rows) is not redistributed
+# with the repository; build it locally with scripts/fetch_dussaillant2025.py.
+# Tests that need it skip when it is absent (e.g. in CI).
+requires_mass_balance = pytest.mark.skipif(
+    not rm.DEFAULT_MASS_CSV.exists(),
+    reason=(
+        "Dussaillant 2025 mass-balance CSV not available locally "
+        "(raw data is not redistributed; build it with "
+        "scripts/fetch_dussaillant2025.py)."
+    ),
+)
+
 
 @pytest.mark.parametrize("phi", [0.3, 0.5, 0.7])
 def test_empirical_null_fp_rate_within_floor(phi: float) -> None:
@@ -24,6 +36,7 @@ def test_empirical_null_fp_rate_within_floor(phi: float) -> None:
     assert 0.0 <= fp <= 0.30, f"FP rate {fp:.3f} above 30% floor"
 
 
+@requires_mass_balance
 def test_load_mass_balance() -> None:
     df = rm.load_mass_balance()
     assert len(df) > 1_000_000, "expect ≥1M annual rows"
@@ -35,6 +48,7 @@ def test_load_mass_balance() -> None:
     assert df["glac_id"].nunique() > 15_000
 
 
+@requires_mass_balance
 def test_regional_mean_smb() -> None:
     df = rm.load_mass_balance()
     reg = rm.regional_mean_smb(df)
@@ -47,6 +61,7 @@ def test_regional_mean_smb() -> None:
     assert reg["smb_m_we_yr"].between(-5, 5).all()
 
 
+@requires_mass_balance
 def test_regional_mass_csd_outputs() -> None:
     df = rm.load_mass_balance()
     csd = rm.regional_mass_csd(df)
@@ -59,6 +74,7 @@ def test_regional_mass_csd_outputs() -> None:
     assert trop["kendall_p_ar1"].iloc[0] < 0.05, "Tropical Andes lost significance"
 
 
+@requires_mass_balance
 def test_per_glacier_pipeline_runs() -> None:
     df = rm.load_mass_balance()
     # Subsample for speed
@@ -156,6 +172,7 @@ def test_gen_iid_lognormal_centered() -> None:
 
 def test_detrend_extended_loess_runs() -> None:
     """LOESS detrend should produce a finite zero-mean residual on noise."""
+    pytest.importorskip("statsmodels", reason="statsmodels is an optional [paper] extra")
     rng = np.random.default_rng(0)
     x = rng.normal(0.0, 1.0, size=40)
     resid = rm._detrend_extended(x, "loess")
