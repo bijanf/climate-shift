@@ -53,7 +53,7 @@ def _load_cru_dataset(path=None):
     if not path.exists():
         raise FileNotFoundError(
             f"CRU TS file not found: {path}\n"
-            f"Download via plot_climate_maps.py or place it at this path."
+            f"Download the CRU TS grid from CEDA and place it at this path."
         )
     return xr.open_dataset(path)
 

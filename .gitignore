@@ -9,14 +9,18 @@ glacier_data/
 # Generated outputs (regenerate via pipelines)
 glacier_outputs/
 
-# paper/figures/ is now tracked — it holds the frozen PDFs cited by
-# manuscript_v2.tex and supplementary.tex. The figure builder scripts
-# write intermediate PNGs/PDFs into glacier_outputs/paper/ (gitignored);
-# the curated subset gets copied into paper/figures/ for the submission.
+# Manuscript sources and rendered figures are kept OUT of the public repo
+# while the paper is under review. Only paper/figures/.gitkeep is tracked, so
+# the figure-builder scripts (scripts/make_fig*.py, wp*.py) have somewhere to
+# write their output.
+/paper/*
+!/paper/figures/
+/paper/figures/*
+!/paper/figures/.gitkeep
 
 # Bundled artefacts for sharing (not source)
 glaciers/
-glaciers.zip
+*.zip
 
 # Private review correspondence (cover letter, R-N responses, editor notes)
 paper/review/
@@ -31,15 +35,8 @@ paper/review/
 *.synctex.gz
 paper/*.txt
 
-# Stray PNGs in root (climate shift outputs go in outputs/climate_shift/)
+# Stray PNGs in the repo root (generated images are not tracked)
 /*.png
-
-# MkDocs build output (deployed via GitHub Actions)
-site/
-
-# Synced from top-level by docs workflow — do not commit
-docs/contributing.md
-docs/changelog.md
 
 # Python
 __pycache__/

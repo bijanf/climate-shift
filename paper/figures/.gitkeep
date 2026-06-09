@@ -1,0 +1,2 @@
+# Placeholder so figure-builder scripts (scripts/make_fig*.py, wp*.py)
+# have their hard-coded output directory. Generated PDFs are gitignored.

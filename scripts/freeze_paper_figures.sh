@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 #
-# Promote the curated subset of figures cited by manuscript_v2.tex and
-# supplementary.tex from the analysis output directory
-# (glacier_outputs/paper/, gitignored) to the tracked paper/figures/
-# directory. Run this after re-running scripts/make_fig_*.py to refresh
-# the frozen PDFs included in the manuscript.
+# Collect the curated subset of manuscript figures from the analysis output
+# directory (glacier_outputs/paper/, gitignored) into paper/figures/. Run this
+# after re-running scripts/make_fig*.py / scripts/wp*.py to refresh the figure
+# PDFs. paper/figures/ is gitignored (only .gitkeep is tracked), so the copied
+# PDFs stay local.
 #
 # Usage:
 #   bash scripts/freeze_paper_figures.sh
@@ -17,16 +17,16 @@ DST="${REPO_ROOT}/paper/figures"
 
 mkdir -p "${DST}"
 
-# Main-text figures (manuscript_v2.tex)
+# Main-text figures
 main_figs=(
     fig1_global_hero.pdf
     fig_hero_resilience.pdf
+    fig_retreat_distribution.pdf
     fig_resilience_phaseportrait.pdf
     fig_committed_cone.pdf
-    fig_holocene_departure.pdf
 )
 
-# Supplementary figures (supplementary.tex) — flattened from subdirs
+# Supplementary figures — flattened from subdirs
 si_figs_flat=(
     fig_tau_R_per_region.pdf
     fig_wgms_only_sensitivity.pdf
@@ -48,7 +48,6 @@ si_figs_flat=(
     figS_feedback_chain.pdf
     figS_multimetric.pdf
     figS_iconic_collage.pdf
-    fig_retreat_distribution.pdf
 )
 
 # Supplementary figures that live in subdirectories of SRC

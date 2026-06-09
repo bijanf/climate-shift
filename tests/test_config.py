@@ -107,7 +107,7 @@ class TestConstants:
         assert IG_FIG == (7.2, 9.0)
 
     def test_bootstrap_defaults_match_project(self):
-        # Must match plot_climate_shift.py:60
+        # Project-wide bootstrap defaults
         assert BOOTSTRAP_N == 10_000
         assert BOOTSTRAP_SEED == 42
 

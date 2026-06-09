@@ -35,51 +35,39 @@ python3 -u -m glacier_toolkit.pipelines.run_global --region 13 \
 # ── Finalize phase ───────────────────────────────────────────────
 log "==== FINALIZE PHASE ===="
 
-log "Step 1/8: coverage-filter refit"
+log "Step 1/7: coverage-filter refit"
 python3 -m glacier_toolkit.pipelines.refit_with_coverage_filter \
     >> /tmp/finalize_refit.log 2>&1 || log "  refit failed"
 
-log "Step 2/8: NC paper analysis (regenerates Hugonnet + main stats)"
+log "Step 2/7: NC paper analysis (regenerates Hugonnet + main stats)"
 python3 -m glacier_toolkit.pipelines.run_nc_paper \
     >> /tmp/finalize_nc_paper.log 2>&1 || log "  nc-paper failed"
 
-log "Step 3/8: multipathway analysis"
+log "Step 3/7: multipathway analysis"
 python3 -m glacier_toolkit.pipelines.run_multipathway_analysis \
     >> /tmp/finalize_multipath.log 2>&1 || log "  multipathway failed"
 
-log "Step 4/8: Hugonnet sign-flip validation"
+log "Step 4/7: Hugonnet sign-flip validation"
 python3 -m glacier_toolkit.pipelines.run_sign_flip_validation \
     >> /tmp/finalize_signflip.log 2>&1 || log "  sign-flip failed"
 
-log "Step 5/8: ERA5 SEB resume (extracts only new glaciers)"
+log "Step 5/7: ERA5 SEB resume (extracts only new glaciers)"
 python3 -m glacier_toolkit.pipelines.run_era5_seb_analysis \
     >> /tmp/finalize_era5seb.log 2>&1 || log "  era5-seb failed"
 
-log "Step 6/8: ERA5 albedo resume + feedback tests"
+log "Step 6/7: ERA5 albedo resume + feedback tests"
 python3 -u scripts/extract_era5_albedo.py \
     >> /tmp/finalize_era5alb.log 2>&1 || log "  era5-albedo failed"
 python3 -u scripts/test_albedo_feedback.py \
     >> /tmp/finalize_feedback.log 2>&1 || log "  feedback tests failed"
 
-log "Step 7/8: regenerate hero + trajectory figures with all-region data"
+log "Step 7/7: regenerate hero + trajectory figures with all-region data"
 python3 scripts/make_fig_hero.py \
     >> /tmp/finalize_hero.log 2>&1 || log "  hero figure failed"
 python3 scripts/make_fig_trajectories.py \
     >> /tmp/finalize_traj.log 2>&1 || log "  trajectories figure failed"
 
-log "Step 8/8: LaTeX recompile"
-cd paper
-pdflatex -interaction=nonstopmode manuscript.tex > /tmp/finalize_latex_m.log 2>&1 || true
-bibtex manuscript > /tmp/finalize_bibtex_m.log 2>&1 || true
-pdflatex -interaction=nonstopmode manuscript.tex > /tmp/finalize_latex_m.log 2>&1 || true
-pdflatex -interaction=nonstopmode manuscript.tex > /tmp/finalize_latex_m.log 2>&1 || true
-
-pdflatex -interaction=nonstopmode supplementary.tex > /tmp/finalize_latex_s.log 2>&1 || true
-bibtex supplementary > /tmp/finalize_bibtex_s.log 2>&1 || true
-pdflatex -interaction=nonstopmode supplementary.tex > /tmp/finalize_latex_s.log 2>&1 || true
-pdflatex -interaction=nonstopmode supplementary.tex > /tmp/finalize_latex_s.log 2>&1 || true
-cd ..
 
 log "==== DONE ===="
-log "Global extraction + analysis + manuscript regeneration complete."
+log "Global extraction + analysis complete."
 log "Coverage now: 14/19 RGI regions, ~140k glaciers, ~90% of global mass-loss budget."

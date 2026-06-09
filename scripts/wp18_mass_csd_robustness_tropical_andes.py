@@ -519,7 +519,7 @@ def main() -> None:
     ax.axvline(ALPHA, color="0.3", lw=0.6, ls="--")
     ax.set_yticks(y_pos)
     ax.set_yticklabels(method_short)
-    ax.set_xlim(0, 1)
+    ax.set_xlim(0, 0.2)
     ax.set_xlabel("one-sided p-value")
     ax.set_title("a", loc="left", fontweight="bold")
     ax.spines["top"].set_visible(False)
