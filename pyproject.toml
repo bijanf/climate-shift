@@ -108,7 +108,7 @@ glacier-refit-with-coverage-filter = "glacier_toolkit.pipelines.refit_with_cover
 # Hatchling — package discovery
 # ──────────────────────────────────────────────────────────────────────────────
 [tool.hatch.build.targets.wheel]
-packages = ["glacier_toolkit", "glacier_toolkit/validate"]
+packages = ["glacier_toolkit"]
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Ruff — linting + formatting (replaces black, isort, flake8)
