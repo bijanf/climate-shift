@@ -19,13 +19,26 @@ three referee-facing booleans:
                         (the wp9 classification floor)
 
 Writes glacier_outputs/paper/dedup_audit.csv — the source table for SI §N1.
+
+**Staleness gate.** A file that was never regenerated after the dedup produces
+a row of exact zeros here, which is indistinguishable in the output table from
+a statistic the dedup genuinely did not move. That is how
+``nc_paper_summary.json`` — the source of the abstract's "factor of twenty" —
+came to be reported as unchanged while in fact carrying pre-dedup numbers from
+ten weeks earlier, on 68,132 undeduplicated glaciers rather than the 48,285 the
+manuscript describes.  ``check_staleness`` therefore runs first and exits
+non-zero: a byte-identical file whose mtime predates the canonical index was
+not recomputed, and the audit is void until it is.
 """
 
 from __future__ import annotations
 
+import filecmp
 import json
 import math
 import re
+import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +48,8 @@ ROOT = Path("/home/bijanf/Documents/climate_shift")
 SNAPSHOT = ROOT / "glacier_outputs" / "paper_prededup_2026-07-28"
 CURRENT = ROOT / "glacier_outputs" / "paper"
 OUT_CSV = CURRENT / "dedup_audit.csv"
+#: Produced by the deduplication itself; its mtime dates the dedup.
+CANONICAL_INDEX = CURRENT / "canonical_glacier_index.csv"
 
 ALPHA = 0.05
 EFFECT_FLOOR = 0.15
@@ -44,6 +59,12 @@ MAX_CSV_BYTES = 200_000_000
 SKIP_NAMES = re.compile(
     r"global_areas_region_|canonical_glacier_index|dedup_audit|precheck_size_normalisation"
 )
+
+#: Upstream of the dedup, not products of it, so being unchanged is correct:
+#: ``*_raw.csv`` are the per-region fits refit_with_coverage_filter.py consumes,
+#: and ``era5_seb/per_glacier_era5_*`` are raw reanalysis extractions keyed by
+#: glacier centroid. The dedup relabels and merges rows *downstream* of both.
+FROZEN_INPUTS = re.compile(r"_raw\.csv$|^era5_seb/per_glacier_era5_")
 
 _P_TOKENS = {"p", "pval", "pvalue"}
 _EFFECT_TOKENS = {"rho", "tau", "r", "corr", "spearman", "pearson"}
@@ -121,6 +142,82 @@ def _csv_stats(path: Path) -> dict[str, float]:
     return stats
 
 
+def check_staleness() -> list[str]:
+    """Fail loudly on outputs that were never regenerated after the dedup.
+
+    A file is stale when it is byte-identical to its pre-dedup snapshot *and*
+    older than the canonical glacier index that the dedup produced. Byte
+    identity alone is not enough to condemn a file: a deterministic analysis
+    that does not read the glacier table (the surrogate false-positive
+    ensembles, for instance) legitimately reproduces its own bytes.
+
+    Returns the list of stale files; the caller decides whether to abort.
+    """
+    if not CANONICAL_INDEX.exists():
+        raise FileNotFoundError(
+            f"{CANONICAL_INDEX} is missing — the dedup reference point is unknown, "
+            "so staleness cannot be established and this audit means nothing."
+        )
+    dedup_time = CANONICAL_INDEX.stat().st_mtime
+
+    stale: list[str] = []
+    reproduced: list[str] = []
+    frozen: list[str] = []
+    for old_path in sorted(SNAPSHOT.rglob("*")):
+        if old_path.suffix not in {".json", ".csv"} or SKIP_NAMES.search(old_path.name):
+            continue
+        new_path = CURRENT / old_path.relative_to(SNAPSHOT)
+        if not new_path.exists():
+            continue
+        if not filecmp.cmp(old_path, new_path, shallow=False):
+            continue
+        rel = str(new_path.relative_to(CURRENT))
+        if FROZEN_INPUTS.search(rel):
+            frozen.append(rel)
+        elif new_path.stat().st_mtime < dedup_time:
+            stale.append(rel)
+        else:
+            reproduced.append(rel)
+
+    if frozen:
+        print(
+            f"{len(frozen)} frozen input(s) unchanged, as they should be "
+            "(upstream of the dedup)."
+        )
+
+    if reproduced:
+        print(
+            f"\n{len(reproduced)} file(s) re-ran after the dedup and reproduced their own "
+            "bytes exactly — expected for analyses that do not read the glacier table:"
+        )
+        for rel in reproduced:
+            print(f"    ok    {rel}")
+
+    if stale:
+        print(
+            f"\n{'!' * 74}\n"
+            f"{len(stale)} file(s) are byte-identical to the pre-dedup snapshot AND older\n"
+            f"than {CANONICAL_INDEX.name} ({_fmt_time(dedup_time)}). They were never\n"
+            f"recomputed. Every statistic drawn from them is a pre-deduplication number:\n"
+        )
+        for rel in stale:
+            mtime = _fmt_time((CURRENT / rel).stat().st_mtime)
+            print(f"    STALE  {rel:<52s} mtime {mtime}")
+        print(
+            "\nRegenerate these before trusting any row of dedup_audit.csv, and before\n"
+            "any text claims that all statistics were recomputed after the dedup.\n"
+            f"{'!' * 74}"
+        )
+    else:
+        print("\nNo stale outputs: every file present in both trees was regenerated.")
+
+    return stale
+
+
+def _fmt_time(epoch: float) -> str:
+    return datetime.fromtimestamp(epoch).strftime("%Y-%m-%d %H:%M")
+
+
 def _collect(tree: Path) -> dict[str, dict[str, float]]:
     tables: dict[str, dict[str, float]] = {}
     for path in sorted(tree.rglob("*")):
@@ -135,7 +232,9 @@ def main() -> None:
     if not SNAPSHOT.exists():
         raise FileNotFoundError(f"Pre-dedup snapshot not found: {SNAPSHOT}")
 
-    print(f"Scanning snapshot  {SNAPSHOT.name} ...")
+    stale = check_staleness()
+
+    print(f"\nScanning snapshot  {SNAPSHOT.name} ...")
     old_tables = _collect(SNAPSHOT)
     print(f"Scanning current   {CURRENT.name} ...")
     new_tables = _collect(CURRENT)
@@ -214,6 +313,14 @@ def main() -> None:
         )
     if len(show) > 40:
         print(f"  ... and {len(show) - 40} more (see CSV)")
+
+    if stale:
+        print(
+            f"\nEXIT 1: {len(stale)} stale output(s) listed above. Their rows in "
+            f"{OUT_CSV.name} are all-zero because the file never re-ran, not because "
+            "the dedup left the statistic alone."
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":
