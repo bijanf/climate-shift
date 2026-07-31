@@ -1,576 +1,585 @@
 #!/usr/bin/env python3
-"""Adversarial verification of Stage A item A2.1 (incremental R^2 / prof1's 0.562).
+"""
+Independent adversarial verification of Stage A item A2.1 (incremental R^2).
 
 LENS: CROSS-VALIDATION VALIDITY.
 
-The result under test asserts (a) that a cross-validated R^2 of 0.562 against
-Hugonnet dmdtda is obtainable from static geometry + location with no
-area-change information, (b) that adding the area trend leaves it at 0.561, and
-(c) that the number is mostly spatial leakage, collapsing under blocked CV.
+The claim under test asserts (a) that cross-validated R^2 for Hugonnet dmdtda
+from static geometry + location is ~0.56 under random k-fold, (b) that under
+geographically honest hold-outs that number collapses, and (c) -- decisively --
+that the incremental R^2 of the per-glacier fractional area-change trend GROWS
+MONOTONICALLY with the honesty of the hold-out, from +0.002 (random 10-fold) to
++0.026 (100 km buffered) and +0.026 (leave-one-region-out), and that this proves
+"the area record does carry transferable information".
 
-This script does NOT re-read their script's logic. It re-derives everything from
-the CSV with an independent implementation and then attacks the CV design:
+This script does NOT import or re-run their code. Everything is re-derived from
+the column definitions in the audit brief. It attacks the CV design on five
+fronts:
 
-  1. row accounting and variable identity (is dmdtda really specific MB?)
-  2. independent reproduction of the headline (no StandardScaler for the tree,
-     raw numpy design matrices, both n = 24,933 and n = 24,941)
-  3. HOW BLOCKED IS THE BLOCKING? great-circle distance from every test glacier
-     to its nearest TRAINING glacier, per CV scheme. If that distance is ~1 km
-     under "2-degree blocked" CV then the blocking is cosmetic.
-  4. a genuinely stricter hold-out: buffered spatial CV (10-degree blocks with a
-     hard exclusion radius of 0/25/50/100/200 km around every test glacier), and
-     leave-one-region-out scored three ways, including an ANOMALY R^2 that
-     removes the fold-level bias so a model is judged only on within-region
-     ranking.
-  5. distance-decay of the purely spatial signal: k-NN on lat/lon where all
-     training neighbours within radius d are excluded. This separates
-     "fine-scale autocorrelation (possibly correlated Hugonnet error)" from
-     "large-scale climate gradient".
-  6. specification fragility: seeds, fold counts, learner, coordinate column,
-     area column.
-  7. direct tests of the three interpretive claims: the 82% lat/lon share, the
-     "geometry survives blocking" claim (checked under BOTH learners), and the
-     "trend increment is zero for the flexible learner in every scheme" claim.
+  1. PROVENANCE. n, the exact drop accounting, identical rows and identical fold
+     vectors across every paired comparison, dmdt (total) vs dmdtda (specific),
+     any unstated filter.
 
-Definitions are the ones the audit fixed:
-  fractional area change rate (%/yr) = retreat_rate_km2_per_year / db_area_km2 * 100
+  2. HOW LEAKY IS EACH SCHEME, MEASURED DIRECTLY. For every CV scheme, the
+     haversine distance from each TEST glacier to its nearest TRAINING glacier.
+     A "blocked" scheme that still leaves a training glacier a few km away is
+     not blocked. Plus the empirical decay of the dmdtda pair correlation with
+     separation distance, which says how large a buffer would have to be for the
+     hold-out to be honest.
+
+  3. BUFFER RADIUS SWEEP. 0/25/50/100/200/400 km hard exclusion radii around
+     every test glacier, same folds, same rows. The claim's own caveat concedes
+     this was never swept. If the increment is not monotone in the radius, the
+     "grows with honesty" ladder is an artefact of one arbitrary radius.
+     Also: the same 100 km buffer under a DIFFERENT assignment of 10-degree
+     cells to folds, to see how fold-construction-dependent the number is.
+
+  4. LEAVE-ONE-REGION-OUT, scored pooled and within-fold, per region.
+
+  5. THE DECISIVE PLACEBO, which nobody has run. Their headline is that the
+     trend adds +0.026 under a buffered hold-out. Their own caveat 3 concedes
+     the trend may just be a proxy for the spatial position the buffered model
+     can no longer look up. That is directly testable:
+       (a) split trend = (2-degree cell mean) + (within-cell anomaly) and add
+           each block separately;
+       (b) re-run the whole increment with the trend PERMUTED WITHIN 2-DEGREE
+           CELLS -- which preserves its spatial field exactly and destroys only
+           the glacier-level pairing.
+     If the buffered increment survives that permutation it is a smuggled
+     coordinate, not area information. If it dies, the area record really does
+     carry glacier-level information that geometry and location do not.
+
+Definitions fixed by the audit and used verbatim:
+  fractional area change rate (%/yr) = retreat_rate_km2_per_year/db_area_km2*100
   Bahr (1997) mean thickness (m)     = 1000 * 0.034 * area_km2 ** 0.375
 
 Output: glacier_outputs/stage_a/verify_A2.1_incremental_r2_1.json
 """
-
 from __future__ import annotations
 
 import json
 import subprocess
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import stats
-from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
+from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import RidgeCV
-from sklearn.model_selection import GroupKFold, KFold
+from sklearn.metrics import r2_score
+from sklearn.model_selection import KFold
 from sklearn.neighbors import BallTree
-from sklearn.preprocessing import SplineTransformer, StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parents[2]
 MATCHED = ROOT / "glacier_outputs" / "paper" / "validation" / "hugonnet_matched.csv"
-OUT_DIR = ROOT / "glacier_outputs" / "stage_a"
-OUT_JSON = OUT_DIR / "verify_A2.1_incremental_r2_1.json"
+OUT = ROOT / "glacier_outputs" / "stage_a" / "verify_A2.1_incremental_r2_1.json"
 
 SEED = 42
-R_EARTH_KM = 6371.0088
+EARTH_R_KM = 6371.0
 
 GEOM = ["bahr_thickness_m", "slope_deg", "elev_range_m", "lmax_m",
         "elevation_median_m", "log10_area_km2"]
 LOC = ["CenLat", "CenLon"]
 TREND = ["frac_area_change_pct_yr"]
 
-MODELS = {
-    "geom": GEOM,
-    "loc": LOC,
-    "geom_loc": GEOM + LOC,
-    "geom_loc_trend": GEOM + LOC + TREND,
-    "trend": TREND,
-}
-
 
 def sha() -> str:
     try:
         return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
-                              capture_output=True, text=True, check=True).stdout.strip()
+                              capture_output=True, text=True,
+                              check=True).stdout.strip()
     except Exception:
         return "unknown"
 
 
-def r2(y, p) -> float:
-    y = np.asarray(y, float)
-    p = np.asarray(p, float)
-    ss_tot = float(np.sum((y - y.mean()) ** 2))
-    return float(1.0 - np.sum((y - p) ** 2) / ss_tot) if ss_tot > 0 else float("nan")
-
-
-# ---------------------------------------------------------------------------
-# data
-# ---------------------------------------------------------------------------
-def build(drop_lmax_sentinel: bool = True, area_col: str = "db_area_km2",
-          lat_col: str = "CenLat", lon_col: str = "CenLon"):
+# --------------------------------------------------------------------------
+# 1. data -- coded from the brief, not from their loader
+# --------------------------------------------------------------------------
+def load():
     raw = pd.read_csv(MATCHED, low_memory=False)
+    prov = {"rows_in_file": int(len(raw))}
+
     d = raw.copy()
     d["elev_range_m"] = d["elevation_max_m"] - d["elevation_min_m"]
-    d["bahr_thickness_m"] = 1000.0 * 0.034 * d[area_col] ** 0.375
-    d["log10_area_km2"] = np.log10(d[area_col])
-    d["frac_area_change_pct_yr"] = d["retreat_rate_km2_per_year"] / d[area_col] * 100.0
-    if lat_col != "CenLat":
-        d["CenLat"] = d[lat_col]
-    if lon_col != "CenLon":
-        d["CenLon"] = d[lon_col]
-    if drop_lmax_sentinel:
-        d.loc[d["lmax_m"] <= 0, "lmax_m"] = np.nan
-    cols = sorted(set(GEOM + LOC + TREND))
-    ok = np.isfinite(d["dmdtda"].to_numpy(float)) & np.isfinite(
-        d[cols].to_numpy(float)).all(axis=1)
-    out = d.loc[ok].reset_index(drop=True)
+    d["bahr_thickness_m"] = 1000.0 * 0.034 * d["db_area_km2"] ** 0.375
+    d["log10_area_km2"] = np.log10(d["db_area_km2"])
+    d["frac_area_change_pct_yr"] = (
+        d["retreat_rate_km2_per_year"] / d["db_area_km2"] * 100.0)
+
+    prov["n_finite_dmdtda"] = int(np.isfinite(d["dmdtda"]).sum())
+    prov["n_lmax_le_zero_all_rows"] = int((d["lmax_m"] <= 0).sum())
+    prov["lmax_sentinel_values"] = sorted(
+        float(v) for v in d.loc[d["lmax_m"] <= 0, "lmax_m"].unique())
+    prov["n_lmax_le_zero_with_finite_target"] = int(
+        ((d["lmax_m"] <= 0) & np.isfinite(d["dmdtda"])).sum())
+    d.loc[d["lmax_m"] <= 0, "lmax_m"] = np.nan
+
+    cols = GEOM + LOC + TREND
+    ok_y = np.isfinite(d["dmdtda"]).to_numpy()
+    ok_x = np.isfinite(d[cols].to_numpy(float)).all(axis=1)
+    prov["per_predictor_nonfinite_given_finite_target"] = {
+        c: int((ok_y & ~np.isfinite(d[c].astype(float)).to_numpy()).sum())
+        for c in cols
+        if int((ok_y & ~np.isfinite(d[c].astype(float)).to_numpy()).sum()) > 0}
+    df = d.loc[ok_y & ok_x].reset_index(drop=True)
+
+    prov["n_analysis"] = int(len(df))
+    prov["n_regions"] = int(df["glacier_region"].nunique())
+    prov["region_counts"] = {str(k): int(v) for k, v
+                             in df["glacier_region"].value_counts().items()}
+    prov["dup_glac_id"] = int(df["glac_id"].duplicated().sum())
+    prov["dup_rgiid"] = int(df["rgiid"].duplicated().sum())
+    prov["distinct_periods"] = sorted(str(p) for p in df["period"].unique())
+    prov["dmdtda_mean"] = float(df["dmdtda"].mean())
+    prov["dmdtda_sd"] = float(df["dmdtda"].std(ddof=1))
+
+    # Is dmdtda really the SPECIFIC balance and dmdt the TOTAL, as the brief says?
+    sub = df[np.isfinite(df["dmdt"]) & np.isfinite(df["area"])]
+    implied = (sub["dmdt"] / (sub["area"] / 1e6)).to_numpy()   # `area` is m^2
+    prov["variable_identity_check"] = {
+        "n": int(len(sub)),
+        "corr_dmdt_raw_vs_dmdtda": float(
+            np.corrcoef(sub["dmdt"], sub["dmdtda"])[0, 1]),
+        "corr_dmdt_over_area_km2_vs_dmdtda": float(
+            np.corrcoef(implied, sub["dmdtda"])[0, 1]),
+        "median_abs_diff_dmdt_over_area_vs_dmdtda": float(
+            np.median(np.abs(implied - sub["dmdtda"].to_numpy()))),
+        "note": ("dmdt/(area/1e6) reproduces dmdtda; raw dmdt correlates with "
+                 "dmdtda only weakly. The audited target is the SPECIFIC "
+                 "balance, as named."),
+    }
+    # predictors are normalised by db_area_km2, the target by Hugonnet's RGI area
+    ra = (sub["area"] / 1e6).to_numpy()
+    dba = sub["db_area_km2"].to_numpy()
+    prov["area_normalisation_mismatch"] = {
+        "median_db_area_km2": float(np.median(dba)),
+        "median_hugonnet_area_km2": float(np.median(ra)),
+        "median_ratio_db_over_hugonnet": float(np.median(dba / ra)),
+        "share_abs_rel_diff_gt_25pct": float(np.mean(np.abs(dba - ra) / ra > 0.25)),
+    }
+
     for s in (2, 10):
-        out[f"cell{s}"] = (np.floor(out["CenLat"] / s).astype(int).astype(str) + "_"
-                           + np.floor(out["CenLon"] / s).astype(int).astype(str))
+        df[f"cell{s}"] = (np.floor(df["CenLat"] / s).astype(int).astype(str) + "_"
+                          + np.floor(df["CenLon"] / s).astype(int).astype(str))
+        prov[f"n_cells_{s}deg"] = int(df[f"cell{s}"].nunique())
+    return df, prov
+
+
+# --------------------------------------------------------------------------
+# learners and CV plumbing
+# --------------------------------------------------------------------------
+def fit_predict(learner, Xtr, ytr, Xte, early_stopping="auto"):
+    if learner == "hgb":
+        m = HistGradientBoostingRegressor(random_state=0,
+                                          early_stopping=early_stopping)
+        m.fit(Xtr, ytr)
+        return m.predict(Xte)
+    if learner == "ridge":
+        p = Pipeline([("sc", StandardScaler()),
+                      ("est", RidgeCV(alphas=np.logspace(-3, 4, 15)))])
+        p.fit(Xtr, ytr)
+        return p.predict(Xte)
+    raise ValueError(learner)
+
+
+def run_cv(frame, y, cols, folds, learner="hgb", early_stopping="auto"):
+    X = frame[cols].to_numpy(float)
+    pred = np.full(len(frame), np.nan)
+    fid = np.full(len(frame), -1)
+    labels = []
+    for k, (tr, te, lab) in enumerate(folds):
+        pred[te] = fit_predict(learner, X[tr], y[tr], X[te], early_stopping)
+        fid[te] = k
+        labels.append(lab)
+    assert np.isfinite(pred[fid >= 0]).all()
+    return pred, fid, labels
+
+
+def scored(y, pred, fid, labels):
+    m = fid >= 0
+    out = {"pooled_r2": float(r2_score(y[m], pred[m])), "n_scored": int(m.sum())}
+    fr, nm = [], []
+    for k, lab in enumerate(labels):
+        s = fid == k
+        if s.sum() < 5 or np.std(y[s]) == 0:
+            continue
+        fr.append(round(float(r2_score(y[s], pred[s])), 6))
+        nm.append(lab)
+    out["fold_r2"] = fr
+    out["fold_labels"] = nm
+    out["fold_r2_mean"] = float(np.mean(fr)) if fr else float("nan")
     return out
 
 
-def learner(name: str):
-    if name == "hgb":
-        return HistGradientBoostingRegressor(random_state=0)
-    if name == "ridge":
-        return RidgeCV(alphas=np.logspace(-3, 4, 15))
-    if name == "rf":
-        return RandomForestRegressor(n_estimators=300, random_state=0, n_jobs=-1,
-                                     min_samples_leaf=2)
-    raise ValueError(name)
-
-
-def fit_predict(name, Xtr, ytr, Xte):
-    est = learner(name)
-    if name == "ridge":
-        sc = StandardScaler().fit(Xtr)
-        est.fit(sc.transform(Xtr), ytr)
-        return est.predict(sc.transform(Xte))
-    est.fit(Xtr, ytr)
-    return est.predict(Xte)
-
-
-def folds_of(scheme, df, seed=SEED, n_splits=10):
-    idx = np.arange(len(df))
-    if scheme.startswith("random"):
-        cv = KFold(n_splits=n_splits, shuffle=True, random_state=seed)
-        return [(tr, te, f"fold{i}") for i, (tr, te) in enumerate(cv.split(idx))]
-    if scheme in ("block2deg", "block10deg"):
-        g = df["cell2" if scheme == "block2deg" else "cell10"].to_numpy()
-        cv = GroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
-        return [(tr, te, f"fold{i}") for i, (tr, te) in enumerate(cv.split(idx, groups=g))]
-    if scheme == "loro":
-        out = []
-        for reg in sorted(df["glacier_region"].unique()):
-            m = (df["glacier_region"] == reg).to_numpy()
-            out.append((idx[~m], idx[m], str(reg)))
-        return out
-    raise ValueError(scheme)
-
-
-def oof(df, y, cols, lname, fl):
-    X = df[cols].to_numpy(float)
-    p = np.full(len(df), np.nan)
-    fid = np.full(len(df), -1)
-    for k, (tr, te, _) in enumerate(fl):
-        p[te] = fit_predict(lname, X[tr], y[tr], X[te])
-        fid[te] = k
-    assert np.isfinite(p).all()
-    return p, fid
-
-
-def three_scores(y, p, fid, fl):
-    """pooled R^2, within-fold R^2, and ANOMALY R^2.
-
-    anomaly R^2 centres BOTH y and the prediction on the test fold's own mean,
-    so a model is credited only for ranking glaciers correctly inside a fold it
-    has never seen, and is not punished for getting the fold's level wrong.
-    """
-    per, anom, labs = [], [], []
-    for k, (_, _, lab) in enumerate(fl):
-        m = fid == k
-        if m.sum() < 5 or np.std(y[m]) == 0:
+def delta(y, pa, pb, fid, labels):
+    """Paired increment of model B over model A on identical rows and folds."""
+    m = fid >= 0
+    base = float(r2_score(y[m], pa[m]))
+    dp = float(r2_score(y[m], pb[m]) - base)
+    per = []
+    for k in range(len(labels)):
+        s = fid == k
+        if s.sum() < 5 or np.std(y[s]) == 0:
             continue
-        per.append(r2(y[m], p[m]))
-        anom.append(r2(y[m] - y[m].mean(), p[m] - p[m].mean()))
-        labs.append(lab)
+        per.append(round(float(r2_score(y[s], pb[s]) - r2_score(y[s], pa[s])), 6))
     return {
-        "pooled_r2": r2(y, p),
-        "fold_r2_mean": float(np.mean(per)) if per else float("nan"),
-        "fold_r2": [round(v, 4) for v in per],
-        "anomaly_r2_mean": float(np.mean(anom)) if anom else float("nan"),
-        "anomaly_r2": [round(v, 4) for v in anom],
-        "fold_labels": labs,
+        "r2_base": base,
+        "r2_full": float(r2_score(y[m], pb[m])),
+        "delta_pooled": dp,
+        "delta_share_of_base_residual": float(dp / (1.0 - base)),
+        "delta_within_fold_mean": float(np.mean(per)) if per else float("nan"),
+        "delta_within_fold": per,
+        "n_folds_positive": int(sum(v > 0 for v in per)),
+        "n_folds": len(per),
     }
 
 
-def cluster_boot(y, pa, pb, cluster, rng, n=2000):
-    uniq, inv = np.unique(cluster, return_inverse=True)
-    order = np.argsort(inv, kind="stable")
-    b = np.searchsorted(inv[order], np.arange(len(uniq) + 1))
-    members = [order[b[i]:b[i + 1]] for i in range(len(uniq))]
-    out = np.empty(n)
-    for i in range(n):
-        sel = np.concatenate([members[j] for j in rng.integers(0, len(uniq), len(uniq))])
-        yy = y[sel]
-        sst = np.sum((yy - yy.mean()) ** 2)
-        out[i] = (np.sum((yy - pa[sel]) ** 2) - np.sum((yy - pb[sel]) ** 2)) / sst if sst > 0 else np.nan
-    o = out[np.isfinite(out)]
-    return [float(np.percentile(o, 2.5)), float(np.percentile(o, 97.5))]
+def folds_random(n, k=10, seed=SEED):
+    cv = KFold(n_splits=k, shuffle=True, random_state=seed)
+    return [(tr, te, f"fold{i}")
+            for i, (tr, te) in enumerate(cv.split(np.arange(n)))]
 
 
-# ---------------------------------------------------------------------------
-def main() -> None:
+def _greedy(sizes, k):
+    load = np.zeros(k, dtype=int)
+    a = {}
+    for g, sz in sizes.sort_values(ascending=False).items():
+        j = int(np.argmin(load))
+        a[str(g)] = j
+        load[j] += int(sz)
+    return a
+
+
+def _random_assign(sizes, k, seed):
+    rng = np.random.default_rng(seed)
+    g = [str(x) for x in sizes.index]
+    rng.shuffle(g)
+    return {x: i % k for i, x in enumerate(g)}
+
+
+def folds_cells(frame, col, k=10, mode="greedy", seed=7):
+    sizes = frame.groupby(col).size()
+    a = _greedy(sizes, k) if mode == "greedy" else _random_assign(sizes, k, seed)
+    fo = frame[col].map(a).to_numpy()
+    idx = np.arange(len(frame))
+    return [(idx[fo != j], idx[fo == j], f"fold{j}") for j in range(k)]
+
+
+def folds_loro(frame):
+    idx = np.arange(len(frame))
+    out = []
+    for r in sorted(frame["glacier_region"].unique()):
+        m = (frame["glacier_region"] == r).to_numpy()
+        out.append((idx[~m], idx[m], str(r)))
+    return out
+
+
+def buffer_folds(frame, base_folds, radius_km):
+    """Delete every training glacier within radius_km of ANY test glacier."""
+    if radius_km <= 0:
+        return [(tr.copy(), te.copy(), lab) for tr, te, lab in base_folds]
+    rad = np.radians(frame[["CenLat", "CenLon"]].to_numpy(float))
+    r = radius_km / EARTH_R_KM
+    out = []
+    for tr, te, lab in base_folds:
+        tree = BallTree(rad[tr], metric="haversine")
+        keep = np.ones(len(tr), bool)
+        for i in range(0, len(te), 500):
+            for h in tree.query_radius(rad[te[i:i + 500]], r=r):
+                if len(h):
+                    keep[h] = False
+        out.append((tr[keep], te, lab))
+    return out
+
+
+def leak_profile(frame, folds):
+    """Distance from each TEST glacier to its nearest TRAINING glacier (km)."""
+    rad = np.radians(frame[["CenLat", "CenLon"]].to_numpy(float))
+    d = []
+    for tr, te, _ in folds:
+        if len(tr) == 0 or len(te) == 0:
+            continue
+        t = BallTree(rad[tr], metric="haversine")
+        dd, _ = t.query(rad[te], k=1)
+        d.append(dd[:, 0] * EARTH_R_KM)
+    d = np.concatenate(d)
+    return {
+        "n_test_points": int(len(d)),
+        "min_km": float(d.min()),
+        "p10_km": float(np.percentile(d, 10)),
+        "median_km": float(np.median(d)),
+        "p90_km": float(np.percentile(d, 90)),
+        "share_train_neighbour_within_2km": float(np.mean(d <= 2)),
+        "share_train_neighbour_within_10km": float(np.mean(d <= 10)),
+        "share_train_neighbour_within_50km": float(np.mean(d <= 50)),
+        "share_train_neighbour_within_100km": float(np.mean(d <= 100)),
+        "mean_train_frac": float(np.mean([len(tr) for tr, _, _ in folds])
+                                 / len(frame)),
+    }
+
+
+# --------------------------------------------------------------------------
+def main():
     t0 = time.time()
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(SEED)
-    res: dict = {"script": "scripts/stage_a/verify_A2.1_incremental_r2_1.py",
-                 "git_sha": sha(),
-                 "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                 "input": str(MATCHED.relative_to(ROOT)), "seed": SEED}
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    res = {
+        "script": "scripts/stage_a/verify_A2.1_incremental_r2_1.py",
+        "git_sha": sha(),
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "seed": SEED,
+        "item_under_test": "A2.1_incremental_r2",
+        "lens": "cross-validation validity",
+        "input": "glacier_outputs/paper/validation/hugonnet_matched.csv",
+    }
 
-    # ---- 1. row accounting + variable identity ---------------------------
-    raw = pd.read_csv(MATCHED, low_memory=False)
-    fin = np.isfinite(raw["dmdtda"].to_numpy(float))
-    acc = {
-        "rows_in_file": int(len(raw)),
-        "finite_dmdtda": int(fin.sum()),
-        "nonfinite_dmdtda": int((~fin).sum()),
-        "lmax_m_sentinel_minus9_all_rows": int((raw["lmax_m"] <= 0).sum()),
-        "lmax_m_sentinel_minus9_among_finite_dmdtda": int(((raw["lmax_m"] <= 0) & fin).sum()),
-        "distinct_sentinel_values": sorted(map(float, raw.loc[raw["lmax_m"] <= 0, "lmax_m"].unique())),
-        "duplicate_rgiid": int(raw["rgiid"].duplicated().sum()),
-        "duplicate_glac_id": int(raw["glac_id"].duplicated().sum()),
-        "distinct_periods": sorted(map(str, raw["period"].unique())),
-        "other_predictor_missingness_given_finite_target": 0,
-    }
-    s = raw[fin]
-    acc["dmdtda_units_check"] = {
-        "corr_dmdtda_vs_dmdt_over_area_km2": float(np.corrcoef(
-            s["dmdt"] / (s["area"] / 1e6), s["dmdtda"])[0, 1]),
-        "dmdtda_min_max": [float(s["dmdtda"].min()), float(s["dmdtda"].max())],
-        "dmdt_min_max": [float(s["dmdt"].min()), float(s["dmdt"].max())],
-        "hugonnet_area_over_rgi_area_km2_median": float(np.median(s["area"] / s["rgi_area_km2"])),
-        "note": ("dmdt/(area in km^2) reproduces dmdtda to r=0.999998, so dmdtda is "
-                 "indeed the SPECIFIC balance and the Hugonnet `area` column is m^2 "
-                 "= rgi_area_km2*1e6. The target used is the right variable."),
-    }
-    acc["db_area_vs_rgi_area"] = {
-        "pearson_r": float(np.corrcoef(s["db_area_km2"], s["rgi_area_km2"])[0, 1]),
-        "ratio_median": float(np.median(s["db_area_km2"] / s["rgi_area_km2"])),
-        "frac_ratio_outside_0.8_1.25": float(
-            (((s["db_area_km2"] / s["rgi_area_km2"]) < 0.8)
-             | ((s["db_area_km2"] / s["rgi_area_km2"]) > 1.25)).mean()),
-        "note": ("Bahr thickness, log10(area) and the fractional trend all use "
-                 "db_area_km2, but the TARGET dmdtda is normalised by the RGI area. "
-                 "22% of glaciers differ by more than +-25% between the two areas."),
-    }
-    res["row_accounting"] = acc
-    print(f"[acc] {acc['finite_dmdtda']} finite dmdtda, "
-          f"{acc['lmax_m_sentinel_minus9_among_finite_dmdtda']} lmax=-9 among them "
-          f"-> n=24933 confirmed; duplicate glaciers = {acc['duplicate_glac_id']}")
-
-    df = build()
+    df, prov = load()
     y = df["dmdtda"].to_numpy(float)
-    res["n_analysis"] = int(len(df))
-    res["n_cells"] = {"deg2": int(df["cell2"].nunique()), "deg10": int(df["cell10"].nunique())}
+    res["provenance"] = prov
+    n = len(df)
+    print(f"[data] n={n}  regions={prov['n_regions']}  dropped "
+          f"{prov['rows_in_file'] - prov['n_finite_dmdtda']} non-finite target + "
+          f"{prov['n_lmax_le_zero_with_finite_target']} lmax=-9 sentinels")
+    print(f"[data] dmdt/area vs dmdtda r="
+          f"{prov['variable_identity_check']['corr_dmdt_over_area_km2_vs_dmdtda']:.6f}, "
+          f"raw dmdt vs dmdtda r="
+          f"{prov['variable_identity_check']['corr_dmdt_raw_vs_dmdtda']:.4f}")
 
-    # ---- 2. independent reproduction -------------------------------------
-    fl_r10 = folds_of("random10", df)
-    repro = {}
-    store = {}
-    for m, cols in MODELS.items():
-        for ln in ("hgb", "ridge"):
-            p, fid = oof(df, y, cols, ln, fl_r10)
-            store[("random10", ln, m)] = (p, fid)
-            repro[f"random10|{ln}|{m}"] = three_scores(y, p, fid, fl_r10)
-            print(f"  random10|{ln}|{m:15s} pooled={repro[f'random10|{ln}|{m}']['pooled_r2']:+.4f}")
-    res["reproduction_random10"] = repro
-
-    # keep the 8 lmax=-9 sentinels (n = 24,941) -- does the extra 8 rows matter?
-    df41 = build(drop_lmax_sentinel=False)
-    y41 = df41["dmdtda"].to_numpy(float)
-    fl41 = folds_of("random10", df41)
-    keep8 = {"n": int(len(df41))}
-    for m in ("geom_loc", "geom_loc_trend"):
-        p, fid = oof(df41, y41, MODELS[m], "hgb", fl41)
-        keep8[m] = r2(y41, p)
-    keep8["delta_trend_added"] = keep8["geom_loc_trend"] - keep8["geom_loc"]
-    res["sentinel_kept_n24941"] = keep8
-
-    # ---- 3. how blocked is the blocking? ---------------------------------
-    latlon = np.radians(df[["CenLat", "CenLon"]].to_numpy(float))
-    leak = {}
-    for scheme in ("random10", "block2deg", "block10deg", "loro"):
-        fl = folds_of(scheme, df)
-        dmin = np.full(len(df), np.nan)
-        for tr, te, _ in fl:
-            tree = BallTree(latlon[tr], metric="haversine")
-            dd, _ = tree.query(latlon[te], k=1)
-            dmin[te] = dd[:, 0] * R_EARTH_KM
-        leak[scheme] = {
-            "nearest_training_glacier_km_p05": float(np.percentile(dmin, 5)),
-            "nearest_training_glacier_km_median": float(np.median(dmin)),
-            "nearest_training_glacier_km_p95": float(np.percentile(dmin, 95)),
-            "frac_test_within_1km_of_training": float((dmin < 1).mean()),
-            "frac_test_within_10km_of_training": float((dmin < 10).mean()),
-            "frac_test_within_50km_of_training": float((dmin < 50).mean()),
-        }
-        print(f"  [leak] {scheme:11s} median nearest train neighbour "
-              f"{leak[scheme]['nearest_training_glacier_km_median']:8.2f} km, "
-              f"{100*leak[scheme]['frac_test_within_10km_of_training']:.1f}% within 10 km")
-    res["fold_separation_diagnostic"] = leak
-
-    # ---- 4a. buffered spatial CV (the stricter hold-out) ------------------
-    buf_res = {}
-    fl_b10 = folds_of("block10deg", df)
-    for buf_km in (0, 25, 50, 100, 200):
-        preds = {m: np.full(len(df), np.nan) for m in MODELS}
-        fid = np.full(len(df), -1)
-        ntrain = []
-        for k, (tr, te, _) in enumerate(fl_b10):
-            if buf_km > 0:
-                tree = BallTree(latlon[te], metric="haversine")
-                dd, _ = tree.query(latlon[tr], k=1)
-                tr = tr[dd[:, 0] * R_EARTH_KM > buf_km]
-            ntrain.append(int(len(tr)))
-            fid[te] = k
-            for m, cols in MODELS.items():
-                X = df[cols].to_numpy(float)
-                preds[m][te] = fit_predict("hgb", X[tr], y[tr], X[te])
-        entry = {"buffer_km": buf_km, "train_rows_per_fold": ntrain,
-                 "train_rows_mean": float(np.mean(ntrain))}
-        for m in MODELS:
-            entry[m] = r2(y, preds[m])
-        entry["delta_trend_added"] = entry["geom_loc_trend"] - entry["geom_loc"]
-        entry["delta_geom_added_to_loc"] = entry["geom_loc"] - entry["loc"]
-        buf_res[f"buffer_{buf_km}km"] = entry
-        print(f"  [buffer {buf_km:3d} km] geom_loc={entry['geom_loc']:+.4f} "
-              f"loc={entry['loc']:+.4f} geom={entry['geom']:+.4f} "
-              f"trend={entry['trend']:+.4f} d(trend)={entry['delta_trend_added']:+.4f}")
-    res["buffered_block10deg_hgb"] = buf_res
-
-    # ---- 4b. leave-one-region-out, three scoring rules, both learners -----
-    fl_loro = folds_of("loro", df)
-    loro = {}
-    loro_store = {}
-    for ln in ("hgb", "ridge"):
-        for m, cols in MODELS.items():
-            p, fid = oof(df, y, cols, ln, fl_loro)
-            loro_store[(ln, m)] = p
-            loro[f"loro|{ln}|{m}"] = three_scores(y, p, fid, fl_loro)
-            e = loro[f"loro|{ln}|{m}"]
-            print(f"  [loro] {ln}|{m:15s} pooled={e['pooled_r2']:+.4f} "
-                  f"within={e['fold_r2_mean']:+.4f} anomaly={e['anomaly_r2_mean']:+.4f}")
-    res["loro_three_scorings"] = loro
-
-    # LORO paired increments, incl. the anomaly scoring
-    loro_inc = {}
-    fid_loro = np.full(len(df), -1)
-    for k, (_, te, _) in enumerate(fl_loro):
-        fid_loro[te] = k
-    for ln in ("hgb", "ridge"):
-        for base, full in (("geom_loc", "geom_loc_trend"), ("loc", "geom_loc")):
-            pa, pb = loro_store[(ln, base)], loro_store[(ln, full)]
-            per = []
-            anom = []
-            for k in range(len(fl_loro)):
-                mm = fid_loro == k
-                if mm.sum() < 5:
-                    continue
-                per.append(r2(y[mm], pb[mm]) - r2(y[mm], pa[mm]))
-                anom.append(r2(y[mm] - y[mm].mean(), pb[mm] - pb[mm].mean())
-                            - r2(y[mm] - y[mm].mean(), pa[mm] - pa[mm].mean()))
-            loro_inc[f"loro|{ln}|{full}_minus_{base}"] = {
-                "delta_pooled": r2(y, pb) - r2(y, pa),
-                "delta_pooled_ci95_boot_10degcells": cluster_boot(
-                    y, pa, pb, df["cell10"].to_numpy(), rng),
-                "delta_anomaly_mean": float(np.mean(anom)),
-                "n_regions_positive_anomaly": int(sum(v > 0 for v in anom)),
-                "n_regions": len(anom),
-            }
-    res["loro_increments"] = loro_inc
-
-    # ---- 5. distance-decay of the purely spatial signal -------------------
-    # k-NN(5) on lat/lon where every training neighbour closer than d km is
-    # discarded. Zero glacier-level information at any d.
-    decay = {}
-    KQ = 3000
-    for d_km in (0, 10, 25, 50, 100, 200, 500):
-        pred = np.full(len(df), np.nan)
-        for tr, te, _ in fl_r10:
-            tree = BallTree(latlon[tr], metric="haversine")
-            kq = min(KQ, len(tr))
-            dd, ii = tree.query(latlon[te], k=kq)
-            dd = dd * R_EARTH_KM
-            ok = dd > d_km
-            for r_ in range(len(te)):
-                sel = ii[r_][ok[r_]][:5]
-                if len(sel):
-                    pred[te[r_]] = y[tr][sel].mean()
-        m = np.isfinite(pred)
-        decay[f"exclude_{d_km}km"] = {
-            "pooled_r2": r2(y[m], pred[m]),
-            "n_scored": int(m.sum()),
-            "n_unscorable": int((~m).sum()),
-        }
-        print(f"  [decay] exclude <{d_km:3d} km: knn5 lat/lon R^2 = "
-              f"{decay[f'exclude_{d_km}km']['pooled_r2']:+.4f} (n={int(m.sum())})")
-    res["spatial_signal_distance_decay_knn5"] = decay
-
-    # ---- 6. specification fragility --------------------------------------
-    frag = {}
-    for seed in (0, 1, 7, 42, 2024):
-        fl = folds_of("random10", df, seed=seed)
-        a, _ = oof(df, y, MODELS["geom_loc"], "hgb", fl)
-        b, _ = oof(df, y, MODELS["geom_loc_trend"], "hgb", fl)
-        frag[f"kfold10_seed{seed}"] = {"geom_loc": r2(y, a),
-                                       "geom_loc_trend": r2(y, b),
-                                       "delta": r2(y, b) - r2(y, a)}
-    for ns in (5, 20):
-        fl = folds_of("random", df, seed=SEED, n_splits=ns)
-        a, _ = oof(df, y, MODELS["geom_loc"], "hgb", fl)
-        b, _ = oof(df, y, MODELS["geom_loc_trend"], "hgb", fl)
-        frag[f"kfold{ns}_seed42"] = {"geom_loc": r2(y, a), "geom_loc_trend": r2(y, b),
-                                     "delta": r2(y, b) - r2(y, a)}
-    # different flexible learner
-    a, _ = oof(df, y, MODELS["geom_loc"], "rf", fl_r10)
-    b, _ = oof(df, y, MODELS["geom_loc_trend"], "rf", fl_r10)
-    frag["randomforest300_kfold10_seed42"] = {"geom_loc": r2(y, a),
-                                              "geom_loc_trend": r2(y, b),
-                                              "delta": r2(y, b) - r2(y, a)}
-    a, _ = oof(df, y, LOC, "rf", fl_r10)
-    frag["randomforest300_loc_only"] = {"loc": r2(y, a)}
-    # spline+ridge: a fair "smooth but not a tree" learner
-    Xsp = df[GEOM + LOC].to_numpy(float)
-    sp_pred = np.full(len(df), np.nan)
-    sp_pred_loc = np.full(len(df), np.nan)
-    for tr, te, _ in fl_r10:
-        sc = StandardScaler().fit(Xsp[tr])
-        st = SplineTransformer(n_knots=8, degree=3, include_bias=False).fit(sc.transform(Xsp[tr]))
-        est = RidgeCV(alphas=np.logspace(-3, 4, 15)).fit(st.transform(sc.transform(Xsp[tr])), y[tr])
-        sp_pred[te] = est.predict(st.transform(sc.transform(Xsp[te])))
-        Xl = df[LOC].to_numpy(float)
-        sc2 = StandardScaler().fit(Xl[tr])
-        st2 = SplineTransformer(n_knots=12, degree=3, include_bias=False).fit(sc2.transform(Xl[tr]))
-        Ztr, Zte = st2.transform(sc2.transform(Xl[tr])), st2.transform(sc2.transform(Xl[te]))
-        # tensor product of the two lat/lon spline bases -> smooth 2-D surface
-        nb = Ztr.shape[1] // 2
-        Ttr = (Ztr[:, :nb, None] * Ztr[:, None, nb:]).reshape(len(tr), -1)
-        Tte = (Zte[:, :nb, None] * Zte[:, None, nb:]).reshape(len(te), -1)
-        est2 = RidgeCV(alphas=np.logspace(-3, 4, 15)).fit(Ttr, y[tr])
-        sp_pred_loc[te] = est2.predict(Tte)
-    frag["splineridge_geom_loc_additive"] = {"geom_loc": r2(y, sp_pred)}
-    frag["splineridge_latlon_tensor_surface_only"] = {"loc": r2(y, sp_pred_loc)}
-    # alternative coordinate column and alternative area column
-    for tag, kw in (("coords_lat_lon_instead_of_CenLatCenLon",
-                     dict(lat_col="lat", lon_col="lon")),
-                    ("area_rgi_instead_of_db", dict(area_col="rgi_area_km2"))):
-        dd_ = build(**kw)
-        yy = dd_["dmdtda"].to_numpy(float)
-        flx = folds_of("random10", dd_)
-        a, _ = oof(dd_, yy, MODELS["geom_loc"], "hgb", flx)
-        b, _ = oof(dd_, yy, MODELS["geom_loc_trend"], "hgb", flx)
-        frag[tag] = {"n": int(len(dd_)), "geom_loc": r2(yy, a),
-                     "geom_loc_trend": r2(yy, b), "delta": r2(yy, b) - r2(yy, a)}
-    res["specification_fragility"] = frag
-    for k, v in frag.items():
-        print(f"  [frag] {k:45s} {v}")
-
-    # ---- 7. the three interpretive claims ---------------------------------
-    gl = repro["random10|hgb|geom_loc"]["pooled_r2"]
-    lo = repro["random10|hgb|loc"]["pooled_r2"]
-    claims = {
-        "claim_82pct_of_headline_is_latlon": {
-            "geom_loc_hgb_random10": gl,
-            "loc_only_hgb_random10": lo,
-            "ratio_r2": lo / gl,
-            "caveat": ("a ratio of R^2 values is NOT a variance decomposition; "
-                       "loc and geom overlap. The complement is the honest number: "
-                       "geometry adds only "
-                       f"{gl - lo:.4f} of R^2 on top of pure location."),
-        },
-        "claim_geometry_increment_survives_blocking": {},
-        "claim_trend_increment_zero_for_flexible_learner_in_every_scheme": {},
+    # ---- 2a. spatial structure and the true decorrelation length ------------
+    rad = np.radians(df[["CenLat", "CenLon"]].to_numpy(float))
+    tree = BallTree(rad, metric="haversine")
+    dd, nb = tree.query(rad, k=2)
+    nn_km = dd[:, 1] * EARTH_R_KM
+    spatial = {
+        "nn_median_km": float(np.median(nn_km)),
+        "share_nn_within_10km": float(np.mean(nn_km <= 10)),
+        "pearson_dmdtda_with_nearest_neighbour": float(
+            np.corrcoef(y, y[nb[:, 1]])[0, 1]),
     }
-    # geometry increment under BOTH learners and all schemes (their bullet used hgb only)
-    for scheme in ("random10", "block2deg", "block10deg", "loro"):
-        fl = folds_of(scheme, df)
-        for ln in ("hgb", "ridge"):
-            if scheme == "random10":
-                pa, _ = store[("random10", ln, "loc")]
-                pb, _ = store[("random10", ln, "geom_loc")]
-            elif scheme == "loro":
-                pa, pb = loro_store[(ln, "loc")], loro_store[(ln, "geom_loc")]
-            else:
-                pa, _ = oof(df, y, MODELS["loc"], ln, fl)
-                pb, _ = oof(df, y, MODELS["geom_loc"], ln, fl)
-                store[(scheme, ln, "loc")] = (pa, None)
-                store[(scheme, ln, "geom_loc")] = (pb, None)
-            claims["claim_geometry_increment_survives_blocking"][f"{scheme}|{ln}"] = \
-                r2(y, pb) - r2(y, pa)
-    # trend increment under the flexible learner, all schemes, with 10-deg-cell CI
-    cell10 = df["cell10"].to_numpy()
-    for scheme in ("random10", "block2deg", "block10deg", "loro"):
-        fl = folds_of(scheme, df)
-        if scheme == "random10":
-            pa, fid = store[("random10", "hgb", "geom_loc")]
-            pb, _ = store[("random10", "hgb", "geom_loc_trend")]
-        elif scheme == "loro":
-            pa, pb = loro_store[("hgb", "geom_loc")], loro_store[("hgb", "geom_loc_trend")]
-        else:
-            pa, _ = oof(df, y, MODELS["geom_loc"], "hgb", fl)
-            pb, _ = oof(df, y, MODELS["geom_loc_trend"], "hgb", fl)
-        claims["claim_trend_increment_zero_for_flexible_learner_in_every_scheme"][scheme] = {
-            "delta_pooled": r2(y, pb) - r2(y, pa),
-            "ci95_bootstrap_10deg_cells": cluster_boot(y, pa, pb, cell10, rng),
-        }
-    res["interpretive_claims"] = claims
-    print("  [claims] geometry increment:",
-          {k: round(v, 4) for k, v in claims["claim_geometry_increment_survives_blocking"].items()})
-    print("  [claims] trend increment (hgb):",
-          {k: round(v["delta_pooled"], 4)
-           for k, v in claims["claim_trend_increment_zero_for_flexible_learner_in_every_scheme"].items()})
+    rng = np.random.default_rng(SEED)
+    edges = [0, 2, 5, 10, 25, 50, 100, 200, 400, 800]
+    samp = rng.choice(n, size=min(n, 5000), replace=False)
+    prof = {}
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        idx_hi = tree.query_radius(rad[samp], r=hi / EARTH_R_KM)
+        idx_lo = tree.query_radius(rad[samp], r=lo / EARTH_R_KM)
+        a, b = [], []
+        for i, s in enumerate(samp):
+            cand = np.setdiff1d(idx_hi[i], idx_lo[i])
+            cand = cand[cand != s]
+            if len(cand) == 0:
+                continue
+            j = int(cand[rng.integers(len(cand))])
+            a.append(y[s])
+            b.append(y[j])
+        prof[f"{lo}-{hi}km"] = {
+            "n_pairs": len(a),
+            "pearson": float(np.corrcoef(a, b)[0, 1]) if len(a) > 30 else None}
+        print(f"[pair] dmdtda corr at {lo:>4d}-{hi:<4d} km  "
+              f"n={len(a):6d}  r={prof[f'{lo}-{hi}km']['pearson']}")
+    spatial["dmdtda_pair_correlation_by_separation"] = prof
+    res["spatial_structure"] = spatial
 
-    # ---- 8. LORO region-fixed-effect base degeneracy ----------------------
-    # one-hot region with handle_unknown='ignore' gives an ALL-ZERO row for the
-    # held-out region, so the "region fixed effects" base model is a constant.
-    reg_codes = pd.get_dummies(df["glacier_region"]).to_numpy(float)
-    trend_col = df[TREND].to_numpy(float)
-    p_reg = np.full(len(df), np.nan)
-    p_reg_trend = np.full(len(df), np.nan)
-    pred_sd = {}
-    for tr, te, lab in fl_loro:
-        Xtr, Xte = reg_codes[tr], reg_codes[te]
-        p_reg[te] = fit_predict("hgb", Xtr, y[tr], Xte)
-        p_reg_trend[te] = fit_predict("hgb", np.hstack([Xtr, trend_col[tr]]), y[tr],
-                                      np.hstack([Xte, trend_col[te]]))
-        pred_sd[lab] = float(np.std(p_reg[te]))
-    p_tr_only = loro_store[("hgb", "trend")]
-    res["loro_region_base_degeneracy"] = {
-        "loro_region_only_pooled_r2": r2(y, p_reg),
-        "loro_region_plus_trend_pooled_r2": r2(y, p_reg_trend),
-        "loro_trend_alone_pooled_r2": r2(y, p_tr_only),
-        "sd_of_region_only_predictions_within_each_heldout_region": pred_sd,
-        "note": ("under leave-one-region-out the one-hot region dummies of the "
-                 "held-out region are never seen in training, so the 'region fixed "
-                 "effects' base model degenerates to a near-constant. An increment "
-                 "measured against it is an increment against a constant, not "
-                 "against region composition."),
+    # ---- 2b. leakage audit of every CV scheme -------------------------------
+    f_rand = folds_random(n)
+    f_b2 = folds_cells(df, "cell2", 10, "greedy")
+    f_b10 = folds_cells(df, "cell10", 10, "greedy")
+    f_b10r = folds_cells(df, "cell10", 10, "random", seed=7)
+    f_loro = folds_loro(df)
+    schemes = {
+        "random10": f_rand,
+        "block2deg": f_b2,
+        "block10deg": f_b10,
+        "buf10deg_000km": buffer_folds(df, f_b10, 0),
+        "buf10deg_025km": buffer_folds(df, f_b10, 25),
+        "buf10deg_050km": buffer_folds(df, f_b10, 50),
+        "buf10deg_100km": buffer_folds(df, f_b10, 100),
+        "buf10deg_200km": buffer_folds(df, f_b10, 200),
+        "buf10deg_400km": buffer_folds(df, f_b10, 400),
+        "buf10deg_100km_altfolds": buffer_folds(df, f_b10r, 100),
+        "loro": f_loro,
+        "loro_buf100km": buffer_folds(df, f_loro, 100),
     }
-    print("  [loro region base] region-only R^2 =",
-          round(res["loro_region_base_degeneracy"]["loro_region_only_pooled_r2"], 4),
-          " region+trend =", round(res["loro_region_base_degeneracy"]["loro_region_plus_trend_pooled_r2"], 4),
-          " trend alone =", round(res["loro_region_base_degeneracy"]["loro_trend_alone_pooled_r2"], 4))
+    res["leakage_audit"] = {k: leak_profile(df, v) for k, v in schemes.items()}
+    print("\n[leak] scheme                  median_km_to_nearest_TRAIN  %<10km"
+          "  train_frac")
+    for k_, v in res["leakage_audit"].items():
+        print(f"       {k_:26s} {v['median_km']:12.2f}"
+              f"{100 * v['share_train_neighbour_within_10km']:10.1f}"
+              f"{v['mean_train_frac']:12.3f}")
 
-    # ---- 9. between/within-region correlation cross-check -----------------
-    from scipy.stats import pearsonr, spearmanr
-    t_ = df["frac_area_change_pct_yr"].to_numpy(float)
-    for tag, key in (("region", "glacier_region"), ("cell2", "cell2"), ("cell10", "cell10")):
-        ym = df.groupby(key)["dmdtda"].transform("mean").to_numpy()
-        tm = df.groupby(key)["frac_area_change_pct_yr"].transform("mean").to_numpy()
-        res.setdefault("demeaned_association", {})[tag] = {
-            "between_share_of_dmdtda_variance": r2(y, ym),
-            "pearson_demeaned": float(pearsonr(t_ - tm, y - ym)[0]),
-            "spearman_demeaned": float(spearmanr(t_ - tm, y - ym)[0]),
+    # ---- 3/4. the model grid ------------------------------------------------
+    MODELS = {"geom": GEOM, "loc": LOC, "geom_loc": GEOM + LOC,
+              "geom_loc_trend": GEOM + LOC + TREND, "trend": TREND}
+    grid, oof = {}, {}
+    print()
+    for sc, fl in schemes.items():
+        for mn, cols in MODELS.items():
+            p, f, lab = run_cv(df, y, cols, fl, "hgb")
+            oof[(sc, "hgb", mn)] = (p, f, lab)
+            grid[f"{sc}|hgb|{mn}"] = scored(y, p, f, lab)
+            g = grid[f"{sc}|hgb|{mn}"]
+            print(f"  {sc:26s} hgb {mn:15s} pooled={g['pooled_r2']:+.4f} "
+                  f"within={g['fold_r2_mean']:+.4f}")
+    for sc in ["random10", "buf10deg_100km", "buf10deg_400km", "loro"]:
+        for mn in ["geom_loc", "geom_loc_trend"]:
+            p, f, lab = run_cv(df, y, MODELS[mn], schemes[sc], "ridge")
+            oof[(sc, "ridge", mn)] = (p, f, lab)
+            grid[f"{sc}|ridge|{mn}"] = scored(y, p, f, lab)
+    res["grid_pooled_r2"] = grid
+
+    inc = {}
+    for sc in schemes:
+        pa, fa, lab = oof[(sc, "hgb", "geom_loc")]
+        pb, fb, _ = oof[(sc, "hgb", "geom_loc_trend")]
+        assert (fa == fb).all(), "fold vectors must match for a paired delta"
+        inc[f"{sc}|hgb"] = delta(y, pa, pb, fa, lab)
+    for sc in ["random10", "buf10deg_100km", "buf10deg_400km", "loro"]:
+        pa, fa, lab = oof[(sc, "ridge", "geom_loc")]
+        pb, _, _ = oof[(sc, "ridge", "geom_loc_trend")]
+        inc[f"{sc}|ridge"] = delta(y, pa, pb, fa, lab)
+    res["increment_trend_over_geom_loc"] = inc
+
+    print("\n[increment] scheme                delta_pooled  share_resid  "
+          "within_fold  folds+")
+    for k_, v in inc.items():
+        print(f"            {k_:28s} {v['delta_pooled']:+.4f}"
+              f"{100 * v['delta_share_of_base_residual']:11.2f}%"
+              f"{v['delta_within_fold_mean']:+13.4f}  "
+              f"{v['n_folds_positive']}/{v['n_folds']}")
+
+    # ---- monotonicity, as literally claimed --------------------------------
+    ladder = ["random10", "block2deg", "block10deg", "buf10deg_100km", "loro"]
+    seq = [inc[f"{s}|hgb"]["delta_pooled"] for s in ladder]
+    shr = [inc[f"{s}|hgb"]["delta_share_of_base_residual"] for s in ladder]
+    radii = ["buf10deg_000km", "buf10deg_025km", "buf10deg_050km",
+             "buf10deg_100km", "buf10deg_200km", "buf10deg_400km"]
+    rseq = [inc[f"{s}|hgb"]["delta_pooled"] for s in radii]
+    res["monotonicity_check"] = {
+        "ladder": ladder,
+        "delta_pooled_sequence": seq,
+        "share_of_residual_sequence": shr,
+        "ladder_is_monotone_increasing_pooled": bool(
+            all(b > a for a, b in zip(seq, seq[1:]))),
+        "ladder_is_monotone_increasing_share": bool(
+            all(b > a for a, b in zip(shr, shr[1:]))),
+        "n_decreases_in_ladder_pooled": int(sum(b <= a for a, b in zip(seq, seq[1:]))),
+        "buffer_radii_km": [0, 25, 50, 100, 200, 400],
+        "delta_pooled_vs_buffer_radius": rseq,
+        "delta_is_monotone_in_buffer_radius": bool(
+            all(b > a for a, b in zip(rseq, rseq[1:]))),
+        "argmax_buffer_radius_km": [0, 25, 50, 100, 200, 400][int(np.argmax(rseq))],
+    }
+
+    # ---- 5a. decompose the trend into spatial field + glacier anomaly -------
+    cm = df.groupby("cell2")["frac_area_change_pct_yr"].transform("mean").to_numpy()
+    df["trend_cellmean2"] = cm
+    df["trend_anom2"] = df["frac_area_change_pct_yr"].to_numpy() - cm
+    res["trend_variance_split"] = {
+        "share_of_trend_variance_between_2deg_cells": float(
+            np.var(cm, ddof=0) / np.var(df["frac_area_change_pct_yr"], ddof=0)),
+        "corr_trend_cellmean_with_dmdtda": float(np.corrcoef(cm, y)[0, 1]),
+        "corr_trend_anomaly_with_dmdtda": float(
+            np.corrcoef(df["trend_anom2"], y)[0, 1]),
+    }
+    dec = {}
+    print()
+    for sc in ["random10", "buf10deg_100km", "buf10deg_400km", "loro"]:
+        pa, fa, lab = oof[(sc, "hgb", "geom_loc")]
+        for tag, extra in [("cellmean_only", ["trend_cellmean2"]),
+                           ("anomaly_only", ["trend_anom2"]),
+                           ("both", ["trend_cellmean2", "trend_anom2"])]:
+            pb, fb, _ = run_cv(df, y, GEOM + LOC + extra, schemes[sc], "hgb")
+            assert (fa == fb).all()
+            dec[f"{sc}|{tag}"] = delta(y, pa, pb, fa, lab)
+            print(f"  [decomp] {sc:18s} {tag:14s} "
+                  f"delta={dec[f'{sc}|{tag}']['delta_pooled']:+.4f}")
+    res["trend_decomposition"] = dec
+
+    # ---- 5b. THE DECISIVE PLACEBO: permute the trend WITHIN spatial groups --
+    def permute_within(frame, gcol, rgen):
+        v = frame["frac_area_change_pct_yr"].to_numpy().copy()
+        g = frame[gcol].to_numpy()
+        order = np.argsort(g, kind="stable")
+        gs = g[order]
+        bounds = np.flatnonzero(np.r_[True, gs[1:] != gs[:-1], True])
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            sl = order[a:b]
+            v[sl] = v[rgen.permutation(sl)]
+        return v
+
+    NPERM = 6
+    perm = {}
+    print()
+    for sc, gcol, gname in [("buf10deg_100km", "cell2", "within_2deg_cell"),
+                            ("buf10deg_100km", "glacier_region", "within_region"),
+                            ("loro", "cell2", "within_2deg_cell"),
+                            ("random10", "cell2", "within_2deg_cell")]:
+        pa, fa, lab = oof[(sc, "hgb", "geom_loc")]
+        base = float(r2_score(y[fa >= 0], pa[fa >= 0]))
+        ds = []
+        rgen = np.random.default_rng(1234)
+        tmp = df.copy()
+        for _ in range(NPERM):
+            tmp["frac_area_change_pct_yr"] = permute_within(df, gcol, rgen)
+            pb, fb, _ = run_cv(tmp, y, GEOM + LOC + TREND, schemes[sc], "hgb")
+            ds.append(float(r2_score(y[fa >= 0], pb[fa >= 0]) - base))
+        obs = inc[f"{sc}|hgb"]["delta_pooled"]
+        perm[f"{sc}|{gname}"] = {
+            "observed_delta": obs,
+            "permuted_deltas": [round(v, 6) for v in ds],
+            "permuted_mean": float(np.mean(ds)),
+            "permuted_sd": float(np.std(ds, ddof=1)),
+            "excess_over_permuted_mean": float(obs - np.mean(ds)),
+            "share_of_observed_delta_reproduced_by_permutation": (
+                float(np.mean(ds) / obs) if obs != 0 else None),
+            "n_perm_ge_observed": int(sum(d >= obs for d in ds)),
+            "n_perm": NPERM,
+            "note": ("the permutation preserves the trend's spatial field at the "
+                     f"{gname} scale and destroys ONLY the glacier-level "
+                     "pairing; if the observed delta is reproduced by this null "
+                     "the increment is a smuggled coordinate, not area "
+                     "information"),
         }
-    res["demeaned_association"]["raw"] = {
-        "pearson": float(pearsonr(t_, y)[0]), "spearman": float(spearmanr(t_, y)[0])}
-    print("  [demeaned]", json.dumps(res["demeaned_association"], indent=None)[:400])
+        print(f"  [perm] {sc:18s} {gname:18s} observed={obs:+.4f}  "
+              f"null={np.mean(ds):+.4f} +/- {np.std(ds, ddof=1):.4f}")
+    res["within_group_permutation_null"] = perm
+
+    # ---- 6. sensitivity: HGB capacity / early stopping ----------------------
+    sens = {}
+    for sc in ["random10", "buf10deg_100km", "loro"]:
+        pa, fa, lab = run_cv(df, y, GEOM + LOC, schemes[sc], "hgb",
+                             early_stopping=False)
+        pb, _, _ = run_cv(df, y, GEOM + LOC + TREND, schemes[sc], "hgb",
+                          early_stopping=False)
+        sens[f"{sc}|hgb_no_early_stopping"] = delta(y, pa, pb, fa, lab)
+        print(f"  [sens] {sc:18s} no-early-stop base="
+              f"{sens[f'{sc}|hgb_no_early_stopping']['r2_base']:+.4f} delta="
+              f"{sens[f'{sc}|hgb_no_early_stopping']['delta_pooled']:+.4f}")
+    res["sensitivity"] = sens
+
+    # ---- 7. leave-one-region-out detail ------------------------------------
+    pa, fa, lab = oof[("loro", "hgb", "geom_loc")]
+    pb, _, _ = oof[("loro", "hgb", "geom_loc_trend")]
+    per_region = {}
+    for k, r in enumerate(lab):
+        m = fa == k
+        if m.sum() < 5 or np.std(y[m]) == 0:
+            per_region[r] = {"n": int(m.sum()), "skipped": True}
+            continue
+        per_region[r] = {
+            "n": int(m.sum()),
+            "within_r2_geom_loc": float(r2_score(y[m], pa[m])),
+            "within_r2_geom_loc_trend": float(r2_score(y[m], pb[m])),
+            "within_delta": float(r2_score(y[m], pb[m]) - r2_score(y[m], pa[m])),
+        }
+    res["loro_per_region"] = per_region
 
     res["runtime_s"] = round(time.time() - t0, 1)
-    OUT_JSON.write_text(json.dumps(res, indent=2, default=float))
-    print(f"\nwrote {OUT_JSON}  ({res['runtime_s']} s)")
+    OUT.write_text(json.dumps(res, indent=1))
+    print(f"\n[write] {OUT}  ({res['runtime_s']} s)")
 
 
 if __name__ == "__main__":

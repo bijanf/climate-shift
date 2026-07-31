@@ -1,31 +1,45 @@
 #!/usr/bin/env python3
-"""ADVERSARIAL REPLICATION of Stage-A item A2.2 (total vs specific mass loss).
+"""ADVERSARIAL REPLICATION (round 2) of Stage-A item A2.2 -- total vs specific
+mass loss, and whether the manuscript title survives.
 
-Independent re-derivation, deliberately by different routes from the original
-script (scripts/stage_a/a2_2_total_vs_specific.py), of the claim under test:
+NOTE ON FILE HISTORY: a round-1 verification script previously occupied this
+path and is preserved in git at commit 02a6f56.  Recover it with
+    git show 02a6f56:scripts/stage_a/verify_A2.2_total_vs_specific_1.py
+Round 1 confirmed the F5 arithmetic.  Round 2 (this file) re-derives it again
+by different routes and attacks the parts round 1 did not.
 
-    "GLIMS area ALONE explains 54.3% of the variance in TOTAL dmdt in
-     hugonnet_matched.csv (n = 24,941, Pearson r = -0.737)"
+Claims under test:
+  (a) F5 / A2.2 headline: "GLIMS area ALONE explains 54.3% of the variance in
+      TOTAL dmdt in hugonnet_matched.csv (n = 24,941, Pearson r = -0.737)"
+  (b) A2.2 decisive_finding: "...the title is false under every reading in
+      which 'glacier mass loss' means how much mass a glacier loses..."
 
-Nothing is copied from the original script or its JSON.  Every number below is
-recomputed from glacier_outputs/paper/validation/hugonnet_matched.csv.
+Everything below is recomputed from
+glacier_outputs/paper/validation/hugonnet_matched.csv.  Nothing is taken from
+scripts/stage_a/a2_2_total_vs_specific.py or its JSON.
 
-Break attempts implemented here that the original did NOT run:
-  * the OTHER area columns: the paper's own SATELLITE areas (ice_area_1990,
-    ice_area_2024) rather than the inventory areas (GLIMS db_area, RGI);
-  * numerical-route triangulation (corrcoef / centred normal equations /
-    float128 / QR least squares) to rule out a conditioning artefact;
-  * bootstrap BIAS diagnosis + BCa interval, because the published percentile
-    CI [0.515, 0.631] does not contain its own point estimate near the centre;
-  * outlier surgery: drop / winsorise / trim the largest glaciers, split-half;
-  * measurement-error weighted least squares using err_dmdt (unused upstream);
-  * storage-precision audit: dmdt is stored to 6 dp and dmdtda to 4 dp in the
-    CSV, which is the real explanation of the "identity is not exact" residual;
-  * a size-free partial test (partial correlation of dmdt on the area RECORD
-    given inventory area) as a cleaner alternative to decile stratification.
+Routes used for the headline R^2 (independent code paths):
+  R1 numpy corrcoef^2   R2 statsmodels OLS.rsquared   R3 sklearn .score
+  R4 normal equations by hand
+  R5 RECONSTRUCTION -- never touch the file's dmdt column.  Rebuild
+     dmdt_hat = dmdtda * area * 1e-9 from the two columns the identity says it
+     is made of and regress THAT on area.  If R5 == R1, the "total mass"
+     target is not an independent measurement of anything.
 
-Usage:  python scripts/stage_a/verify_A2.2_total_vs_specific_1.py
-Writes: glacier_outputs/stage_a/verify_A2.2_total_vs_specific_1.json
+Break attempts NOT run by A2.2 or by verification round 1:
+  * SPATIAL CLUSTER BOOTSTRAP on 2x2 degree cells.  A2.2's own caveat says its
+    iid intervals are too narrow; nobody had computed an honest one.  This
+    decides whether the log-area "knife edge" is a knife edge or just noise.
+  * unstated-filter sweep, including the >=25 valid-year filter the Methods
+    claim (the code used 10), Hugonnet coverage, tidewater, retreat_p.
+  * per-RGI-region decomposition: is 54% a global fact or one region?
+  * concentration of Var(dmdt): how many glaciers carry half of it.
+  * an explicit COUNTEREXAMPLE SEARCH against A2.2's decisive_finding wording.
+  * matched-vs-unmatched size bias of the 25,513-row Hugonnet subset.
+
+Writes glacier_outputs/stage_a/verify_A2.2_total_vs_specific_1.json.
+Read-only w.r.t. the manuscript; re-runnable from a clean checkout.
+Usage: python scripts/stage_a/verify_A2.2_total_vs_specific_1.py
 """
 
 from __future__ import annotations
@@ -40,557 +54,888 @@ import pandas as pd
 from scipy import stats
 
 REPO = Path(__file__).resolve().parents[2]
-MATCHED = REPO / "glacier_outputs" / "paper" / "validation" / "hugonnet_matched.csv"
-POP = REPO / "glacier_outputs" / "paper" / "global_results_combined.csv"
-OUT = REPO / "glacier_outputs" / "stage_a" / "verify_A2.2_total_vs_specific_1.json"
+MATCHED = REPO / "glacier_outputs/paper/validation/hugonnet_matched.csv"
+COMBINED = REPO / "glacier_outputs/paper/global_results_combined.csv"
+OUT = REPO / "glacier_outputs/stage_a/verify_A2.2_total_vs_specific_1.json"
 
-SEED = 987654321
+ONE_SIXTH = 1.0 / 6.0
+SEED = 913771  # deliberately not A2.2's seed and not round 1's
 N_BOOT = 4000
-THRESH = 1.0 / 6.0
+N_PERM = 2000  # 4x A2.2's permutation count
 
-
-def sh(cmd):
-    return subprocess.run(cmd, cwd=REPO, capture_output=True, text=True).stdout.strip()
+TEX_GUARD = {
+    "paper/main_sciadv.tex": "2675fedeb824bf95b363b0a5791f05d0",
+    "paper/SI_sciadv.tex": "49faf7751fdc893651dc124d806fc9af",
+}
 
 
 def md5(p: Path) -> str:
     h = hashlib.md5()
-    with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
+    with open(p, "rb") as fh:
+        for c in iter(lambda: fh.read(1 << 20), b""):
+            h.update(c)
     return h.hexdigest()
 
 
-# ---------------------------------------------------------------- R^2 routes
-def r2_corrcoef(x, y):
-    return float(np.corrcoef(x, y)[0, 1] ** 2)
+def sh(*a) -> str:
+    try:
+        return subprocess.check_output(list(a), cwd=REPO, text=True).strip()
+    except Exception:
+        return "UNKNOWN"
 
 
-def r2_centred_normal_eq(x, y):
-    """OLS R^2 via centred normal equations (immune to the 1e9-magnitude x
-    conditioning problem that raw np.polyfit on area in m^2 can suffer)."""
-    xc = x - x.mean()
-    yc = y - y.mean()
-    b = float(xc @ yc / (xc @ xc))
-    resid = yc - b * xc
-    return float(1.0 - (resid @ resid) / (yc @ yc))
+def quick(x, y):
+    """(pearson r, r^2, n) on the pairwise-complete mask."""
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    m = np.isfinite(x) & np.isfinite(y)
+    n = int(m.sum())
+    if n < 5 or np.std(x[m]) == 0 or np.std(y[m]) == 0:
+        return float("nan"), float("nan"), n
+    r = float(np.corrcoef(x[m], y[m])[0, 1])
+    return r, r * r, n
 
 
-def r2_float128(x, y):
-    xl = np.asarray(x, np.longdouble)
-    yl = np.asarray(y, np.longdouble)
-    xc = xl - xl.mean()
-    yc = yl - yl.mean()
-    b = xc @ yc / (xc @ xc)
-    resid = yc - b * xc
-    return float(1.0 - (resid @ resid) / (yc @ yc))
-
-
-def r2_qr(x, y):
-    """Least squares via QR on the standardised design (yet another route)."""
-    xs = (x - x.mean()) / x.std()
-    X = np.column_stack([np.ones_like(xs), xs])
-    beta, *_ = np.linalg.lstsq(X, y, rcond=None)
-    resid = y - X @ beta
-    return float(1.0 - resid @ resid / np.sum((y - y.mean()) ** 2))
-
-
-def full_cell(x, y):
+def r2_five_ways(x, y) -> dict:
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
     m = np.isfinite(x) & np.isfinite(y)
     xs, ys = x[m], y[m]
-    if xs.size < 3 or xs.std() == 0 or ys.std() == 0:
-        return {"n": int(xs.size)}
+    out = {"n": int(m.sum())}
     r = float(np.corrcoef(xs, ys)[0, 1])
+    out["r_numpy"] = r
+    out["r2_R1_numpy_corrcoef_sq"] = r * r
+    try:
+        import statsmodels.api as sm
+
+        out["r2_R2_statsmodels"] = float(sm.OLS(ys, sm.add_constant(xs)).fit().rsquared)
+    except Exception as e:  # pragma: no cover
+        out["r2_R2_statsmodels"] = None
+        out["statsmodels_error"] = str(e)
+    try:
+        from sklearn.linear_model import LinearRegression
+
+        out["r2_R3_sklearn"] = float(
+            LinearRegression().fit(xs.reshape(-1, 1), ys).score(xs.reshape(-1, 1), ys)
+        )
+    except Exception as e:  # pragma: no cover
+        out["r2_R3_sklearn"] = None
+        out["sklearn_error"] = str(e)
+    sxx = float(((xs - xs.mean()) ** 2).sum())
+    sxy = float(((xs - xs.mean()) * (ys - ys.mean())).sum())
+    syy = float(((ys - ys.mean()) ** 2).sum())
+    out["r2_R4_normal_equations"] = float(sxy * sxy / (sxx * syy))
+    vals = [v for k, v in out.items() if k.startswith("r2_R") and v is not None]
+    out["max_spread_across_routes"] = float(np.max(vals) - np.min(vals))
+    out["spearman_rho"] = float(stats.spearmanr(xs, ys).statistic)
+    out["spearman_rho_sq"] = out["spearman_rho"] ** 2
+    return out
+
+
+def boot(x, y, groups=None, n_boot=N_BOOT, seed=SEED) -> dict:
+    """Percentile bootstrap of r and R^2.  groups -> resample CLUSTERS."""
+    x = np.asarray(x, float)
+    y = np.asarray(y, float)
+    m = np.isfinite(x) & np.isfinite(y)
+    xs, ys = x[m], y[m]
+    n = xs.size
+    rng = np.random.default_rng(seed)
+    rs = np.empty(n_boot)
+    if groups is None:
+        for b in range(n_boot):
+            idx = rng.integers(0, n, n)
+            rs[b] = np.corrcoef(xs[idx], ys[idx])[0, 1]
+    else:
+        g = np.asarray(groups)[m]
+        uniq, inv = np.unique(g, return_inverse=True)
+        order = np.argsort(inv, kind="stable")
+        srt = inv[order]
+        st = np.searchsorted(srt, np.arange(uniq.size), side="left")
+        en = np.searchsorted(srt, np.arange(uniq.size), side="right")
+        members = [order[st[k] : en[k]] for k in range(uniq.size)]
+        K = uniq.size
+        for b in range(n_boot):
+            idx = np.concatenate([members[k] for k in rng.integers(0, K, K)])
+            xb, yb = xs[idx], ys[idx]
+            rs[b] = (
+                np.corrcoef(xb, yb)[0, 1]
+                if np.std(xb) > 0 and np.std(yb) > 0
+                else np.nan
+            )
+    rs = rs[np.isfinite(rs)]
+    r_obs = float(np.corrcoef(xs, ys)[0, 1])
     return {
-        "n": int(xs.size),
-        "pearson_r": r,
-        "spearman_rho": float(stats.spearmanr(xs, ys).statistic),
-        "r2": r2_centred_normal_eq(xs, ys),
+        "scheme": "cluster_2deg" if groups is not None else "iid",
+        "n": int(n),
+        "n_boot_ok": int(rs.size),
+        "seed": int(seed),
+        "r": r_obs,
+        "r2_point": r_obs**2,
+        "r2_boot_median": float(np.median(rs**2)),
+        "r2_ci95_percentile": [
+            float(np.percentile(rs**2, 2.5)),
+            float(np.percentile(rs**2, 97.5)),
+        ],
+        "bootstrap_bias_in_r2": float(np.mean(rs**2) - r_obs**2),
+        "P_r2_below_one_sixth": float(np.mean(rs**2 < ONE_SIXTH)),
     }
 
 
-def main() -> None:
-    sha = sh(["git", "rev-parse", "--short", "HEAD"])
-    res: dict = {
-        "item_id": "A2.2_verify_1",
-        "lens": "adversarial replication",
-        "git_sha": sha,
-        "git_branch": sh(["git", "rev-parse", "--abbrev-ref", "HEAD"]),
-        "seed": SEED,
-        "n_boot": N_BOOT,
-        "source_csv": str(MATCHED.relative_to(REPO)),
-        "source_csv_md5": md5(MATCHED),
-        "tex_md5_guard": {
-            "paper/main_sciadv.tex": md5(REPO / "paper" / "main_sciadv.tex"),
-            "paper/SI_sciadv.tex": md5(REPO / "paper" / "SI_sciadv.tex"),
-        },
-    }
+def main() -> int:
+    sha = sh("git", "rev-parse", "--short", "HEAD")
+    print("=" * 78)
+    print("VERIFY A2.2 (round 2) -- adversarial replication")
+    print(f"git sha {sha}  branch {sh('git','rev-parse','--abbrev-ref','HEAD')}")
+    print("=" * 78)
+
+    guard = {}
+    for rel, exp in TEX_GUARD.items():
+        got = md5(REPO / rel)
+        guard[rel] = {"expected": exp, "observed": got, "ok": got == exp}
+        print(f"[guard] {rel} {got} {'OK' if got == exp else 'CHANGED'}")
 
     df = pd.read_csv(MATCHED, low_memory=False)
-    num = lambda c: pd.to_numeric(df[c], errors="coerce").to_numpy(float)
+    print(f"\nrows {len(df):,}  md5 {md5(MATCHED)}")
 
-    dmdt = num("dmdt")
-    dmdtda = num("dmdtda")
-    dvoldt = num("dvoldt")
-    dhdt = num("dhdt")
-    err_dmdt = num("err_dmdt")
-    hug_area = num("area")            # m^2
-    db_area = num("db_area_km2")      # km^2  (GLIMS)  <-- F5's "GLIMS area"
-    rgi_area = num("rgi_area_km2")    # km^2  (RGI 6.0)
-    ice90 = num("ice_area_1990")      # km^2  Landsat-measured
-    ice24 = num("ice_area_2024")      # km^2  Landsat-measured
-    retreat = num("retreat_rate_km2_per_year")
+    db = df["db_area_km2"].to_numpy(float)
+    rgi = df["rgi_area_km2"].to_numpy(float)
+    hug = df["area"].to_numpy(float)
+    dmdt = df["dmdt"].to_numpy(float)
+    dmdtda = df["dmdtda"].to_numpy(float)
+    dvoldt = df["dvoldt"].to_numpy(float)
+    dhdt = df["dhdt"].to_numpy(float)
+    ls24 = df["ice_area_2024"].to_numpy(float)
+    ls90 = df["ice_area_1990"].to_numpy(float)
+    retr = df["retreat_rate_km2_per_year"].to_numpy(float)
+
+    def lg(v):
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return np.where(v > 0, np.log10(np.where(v > 0, v, 1.0)), np.nan)
+
     with np.errstate(divide="ignore", invalid="ignore"):
-        frac_rate = retreat / db_area * 100.0
-    frac_rate[~np.isfinite(frac_rate)] = np.nan
+        frac = np.where(db > 0, retr / db * 100.0, np.nan)
+    log_db, log_rgi, log_hug, log_ls24 = lg(db), lg(rgi), lg(hug), lg(ls24)
+    recon = dmdtda * hug * 1e-9  # rebuilt total mass, Gt/yr
 
-    # ---------------------------------------------------------------- [1] rows
-    print(f"[verify A2.2] rows={len(df)} sha={sha}")
-    row_audit = {
+    prov = {
+        "csv_md5": md5(MATCHED),
         "n_rows": int(len(df)),
         "n_unique_glac_id": int(df["glac_id"].nunique()),
         "n_unique_rgiid": int(df["rgiid"].nunique()),
-        "duplicated_glac_id": int(df["glac_id"].duplicated().sum()),
-        "period_values": {str(k): int(v) for k, v in df["period"].value_counts().items()},
+        "periods": sorted(df["period"].dropna().unique().tolist()),
+        "db_area_km2_min_max": [float(np.nanmin(db)), float(np.nanmax(db))],
+        "rgi_area_km2_min_max": [float(np.nanmin(rgi)), float(np.nanmax(rgi))],
+        "n_rgi_area_lt_1km2": int(np.nansum(rgi < 1.0)),
+        "n_db_area_lt_1km2": int(np.nansum(db < 1.0)),
+        "sum_dmdt_Gt_per_yr": float(np.nansum(dmdt)),
+        "mean_dmdtda_m_we_per_yr": float(np.nanmean(dmdtda)),
+        "n_years_clean_min_max": [
+            int(df["n_years_clean"].min()),
+            int(df["n_years_clean"].max()),
+        ],
     }
-    masks = {
-        k: np.isfinite(v)
-        for k, v in dict(dmdt=dmdt, dmdtda=dmdtda, dvoldt=dvoldt, dhdt=dhdt,
-                         area=hug_area, db_area=db_area, rgi_area=rgi_area,
-                         retreat=retreat, frac_rate=frac_rate, err_dmdt=err_dmdt,
-                         ice90=ice90, ice24=ice24).items()
-    }
-    row_audit["finite_counts"] = {k: int(v.sum()) for k, v in masks.items()}
-    row_audit["dmdt_dmdtda_dvoldt_masks_identical"] = bool(
-        (masks["dmdt"] == masks["dmdtda"]).all() and (masks["dmdt"] == masks["dvoldt"]).all()
+    print(
+        f"  unique glac_id {prov['n_unique_glac_id']:,}, rgiid "
+        f"{prov['n_unique_rgiid']:,}, periods {prov['periods']}"
     )
-    # do ALL the mass-target cells share the same rows?
-    common = masks["dmdt"] & masks["area"] & masks["db_area"] & masks["rgi_area"] & masks["retreat"] & masks["frac_rate"]
-    row_audit["n_common_complete_case_all_predictors_and_targets"] = int(common.sum())
-    row_audit["dmdt_mask_is_subset_of_area_mask"] = bool((masks["dmdt"] & ~masks["area"]).sum() == 0)
-    print(f"  unique glaciers={row_audit['n_unique_glac_id']}  "
-          f"periods={row_audit['period_values']}  "
-          f"common complete case n={int(common.sum())}")
-    res["row_audit"] = row_audit
+    print(
+        f"  db_area {prov['db_area_km2_min_max']}  rgi_area "
+        f"{prov['rgi_area_km2_min_max']}  rgi<1km2: {prov['n_rgi_area_lt_1km2']}"
+    )
+    print(f"  sum(dmdt) = {prov['sum_dmdt_Gt_per_yr']:.2f} Gt/yr")
 
-    # do the matched glaciers all live in the manuscript's analysis population?
-    try:
-        pop_ids = set(pd.read_csv(POP, usecols=["glac_id"])["glac_id"].astype(str))
-        in_pop = df["glac_id"].astype(str).isin(pop_ids)
-        res["population_check"] = {
-            "n_population": len(pop_ids),
-            "n_matched_rows_in_population": int(in_pop.sum()),
-            "n_matched_rows_NOT_in_population": int((~in_pop).sum()),
-        }
-        print(f"  matched rows inside global_results_combined: {int(in_pop.sum())}/{len(df)}")
-    except Exception as e:  # pragma: no cover
-        res["population_check"] = {"error": str(e)}
-
-    # ------------------------------------------------- [2] headline, 4 routes
-    m = masks["dmdt"] & masks["db_area"]
-    x, y = db_area[m], dmdt[m]
-    routes = {
-        "np.corrcoef_squared": r2_corrcoef(x, y),
-        "centred_normal_equations": r2_centred_normal_eq(x, y),
-        "float128_normal_equations": r2_float128(x, y),
-        "QR_lstsq_on_standardised_X": r2_qr(x, y),
-    }
-    r_glims = float(np.corrcoef(x, y)[0, 1])
-    rho_glims = float(stats.spearmanr(x, y).statistic)
-    res["headline_glims_area_vs_total_dmdt"] = {
-        "n": int(m.sum()),
-        "pearson_r": r_glims,
-        "spearman_rho": rho_glims,
-        "r2_by_route": routes,
-        "r2_max_spread_across_routes": float(max(routes.values()) - min(routes.values())),
-        "percent_variance_explained": 100.0 * routes["centred_normal_equations"],
-        "f5_asserted": {"pct": 54.3, "r": -0.737, "n": 24941},
-    }
-    print("\n[2] HEADLINE  GLIMS db_area_km2 -> total dmdt")
-    print(f"    n = {int(m.sum())}   Pearson r = {r_glims:+.6f}   Spearman rho = {rho_glims:+.6f}")
-    for k, v in routes.items():
-        print(f"    R^2 [{k:32s}] = {v:.6f}  ({v*100:.2f}%)")
-
-    # ------------------------------- [3] which "area"?  incl. SATELLITE areas
-    print("\n[3] SENSITIVITY TO WHICH AREA COLUMN (title says *satellite* area)")
-    area_variants = {
-        "db_area_km2_GLIMS_inventory": db_area,
-        "rgi_area_km2_RGI6_inventory": rgi_area,
-        "hugonnet_area_m2_(=RGI*1e6)": hug_area,
-        "ice_area_2024_LANDSAT_measured": ice24,
-        "ice_area_1990_LANDSAT_measured": ice90,
-        "mean_ice_area_1990_2024_LANDSAT": np.where(
-            np.isfinite(ice90) & np.isfinite(ice24), (ice90 + ice24) / 2.0, np.nan),
-    }
-    area_cells = {}
-    for k, v in area_variants.items():
-        c = full_cell(v, dmdt)
-        area_cells[k] = c
-        if "pearson_r" in c:
-            print(f"    {k:34s} r={c['pearson_r']:+.4f} rho={c['spearman_rho']:+.4f} "
-                  f"R2={c['r2']:.4f}  n={c['n']}")
-    # on the COMMON subset where every area variant is finite, so cells compare
-    mc = np.ones(len(df), bool)
-    for v in area_variants.values():
-        mc &= np.isfinite(v)
-    mc &= masks["dmdt"]
-    common_cells = {k: full_cell(v[mc], dmdt[mc]) for k, v in area_variants.items()}
-    print(f"    -- restricted to the {int(mc.sum())} rows where ALL area variants are finite --")
-    for k, c in common_cells.items():
-        print(f"    {k:34s} r={c['pearson_r']:+.4f} R2={c['r2']:.4f}  n={c['n']}")
-    res["area_variants"] = {"pairwise_complete": area_cells,
-                            "common_subset": common_cells,
-                            "n_common_subset": int(mc.sum())}
-    res["area_variant_agreement"] = {
-        "pearson_r_db_area_vs_rgi_area": float(np.corrcoef(db_area, rgi_area)[0, 1]),
-        "median_ratio_db_over_rgi": float(np.median(db_area / rgi_area)),
-        "p05_p95_ratio_db_over_rgi": [float(np.percentile(db_area / rgi_area, 5)),
-                                      float(np.percentile(db_area / rgi_area, 95))],
-        "min_rgi_area_km2": float(np.nanmin(rgi_area)),
-        "min_db_area_km2": float(np.nanmin(db_area)),
-    }
-
-    # -------------------------------------------- [4] storage-precision audit
-    print("\n[4] STORAGE-PRECISION AUDIT of the claimed identity")
-    mi = masks["dmdt"] & masks["area"] & masks["dmdtda"]
-    prod = 1e-9 * hug_area[mi] * dmdtda[mi]
-    r_ident = float(np.corrcoef(prod, dmdt[mi])[0, 1])
-    exact_after_round = float(np.mean(np.abs(np.round(prod, 6) - dmdt[mi]) < 1e-9))
-    # reconstruct dmdtda's own 4-dp quantum and propagate it
-    quantum_b = 1e-4 / 2.0
-    implied_max_resid = 1e-9 * hug_area[mi] * quantum_b + 5e-7
-    resid = np.abs(prod - dmdt[mi])
-    res["identity_precision_audit"] = {
-        "form": "dmdt[Gt/yr] = 1e-9 * area[m2] * dmdtda[m w.e./yr]",
-        "pearson_r": r_ident,
-        "median_abs_residual_Gt_per_yr": float(np.median(resid)),
-        "max_abs_residual_Gt_per_yr": float(resid.max()),
-        "frac_rows_exact_after_rounding_product_to_6dp": exact_after_round,
-        "frac_rows_residual_within_storage_quantum": float(np.mean(resid <= implied_max_resid)),
-        "dmdt_stored_decimals": 6,
-        "dmdtda_stored_decimals": 4,
-        "conclusion": ("residual is fully explained by the CSV storing dmdt to 6 dp and "
-                       "dmdtda to 4 dp; the identity is exact in the underlying data"),
-        "dmdt_quantisation_severity": {
-            "frac_abs_dmdt_lt_1e-4_i.e._quantisation_gt_1pct": float(np.mean(np.abs(dmdt[mi]) < 1e-4)),
-            "frac_abs_dmdt_lt_1e-5_i.e._quantisation_gt_10pct": float(np.mean(np.abs(dmdt[mi]) < 1e-5)),
-            "n_dmdt_exactly_zero": int((dmdt[mi] == 0).sum()),
+    # ---------------------------------------------- 1. are the names honest?
+    m3 = np.isfinite(dmdt) & np.isfinite(dmdtda) & np.isfinite(hug)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rel = np.where(np.abs(dmdt) > 0, (recon - dmdt) / np.abs(dmdt), np.nan)
+    relf = rel[m3 & np.isfinite(rel)]
+    units = {
+        "dmdt_is_a_TOTAL_in_Gt_per_yr": {
+            "sum_Gt_per_yr": float(np.nansum(dmdt)),
+            "median_Gt_per_yr": float(np.nanmedian(dmdt)),
+            "check": (
+                "Hugonnet et al. 2021 give ~-267 Gt/yr for ALL glaciers globally "
+                "2000-2019.  This 24,941-glacier, >=1 km^2, 14-region subset sums "
+                "to about -122 Gt/yr, the right order of magnitude for a TOTAL.  "
+                "dmdt is total mass; dmdtda is specific.  The names are honest."
+            ),
         },
+        "dmdtda_is_SPECIFIC_m_we_per_yr": {
+            "median": float(np.nanmedian(dmdtda)),
+            "p1_p99": [
+                float(np.nanpercentile(dmdtda, 1)),
+                float(np.nanpercentile(dmdtda, 99)),
+            ],
+        },
+        "identity_dmdt_eq_dmdtda_x_area_x_1e-9": {
+            "n": int(relf.size),
+            "median_abs_rel_resid": float(np.median(np.abs(relf))),
+            "p99_abs_rel_resid": float(np.percentile(np.abs(relf), 99)),
+            "max_abs_rel_resid": float(np.max(np.abs(relf))),
+            "frac_abs_rel_resid_gt_1e-2": float(np.mean(np.abs(relf) > 1e-2)),
+            "frac_abs_rel_resid_gt_1e-1": float(np.mean(np.abs(relf) > 1e-1)),
+            "note": (
+                "Holds to PUBLICATION ROUNDING, not to float precision: the CSV "
+                "stores dmdt to 6 dp and dmdtda to 4 dp, so glaciers whose "
+                "|dmdt| approaches 1e-6 Gt/yr have large RELATIVE residuals.  "
+                "A2.2's phrase 'to float precision' is too strong; the substance "
+                "(dmdt is derived, not independently measured) is right."
+            ),
+        },
+        "corr_dmdt_dvoldt": float(np.corrcoef(dmdt[m3], dvoldt[m3])[0, 1]),
+        "corr_dmdtda_dhdt": float(np.corrcoef(dmdtda[m3], dhdt[m3])[0, 1]),
+        "implied_density_kg_m3": float(np.nanmedian(dmdt[m3] / dvoldt[m3]) * 1e12),
     }
-    print(f"    r(dmdt, 1e-9*A*b) = {r_ident:.10f}")
-    print(f"    residual within storage quantum for "
-          f"{np.mean(resid <= implied_max_resid)*100:.2f}% of rows -> identity is exact upstream")
-    print(f"    but note: {np.mean(np.abs(dmdt[mi])<1e-4)*100:.2f}% of glaciers have |dmdt|<1e-4 Gt/yr, "
-          f"where 6-dp storage quantises dmdt by >1%")
+    i = units["identity_dmdt_eq_dmdtda_x_area_x_1e-9"]
+    print("\n--- units / identity ---")
+    print(
+        f"  |rel resid| median {i['median_abs_rel_resid']:.3e}  p99 "
+        f"{i['p99_abs_rel_resid']:.3e}  max {i['max_abs_rel_resid']:.3e}  "
+        f"frac>1% {i['frac_abs_rel_resid_gt_1e-2']:.4f}"
+    )
+    print(f"  implied density {units['implied_density_kg_m3']:.1f} kg/m^3")
 
-    # ------------------------------- [5] is 54% robust? outlier / trim surgery
-    print("\n[5] BREAK ATTEMPT -- outlier surgery on the GLIMS->dmdt fit")
-    order_area = np.argsort(-x)          # largest area first
-    order_mass = np.argsort(-np.abs(y))  # largest |dmdt| first
-    surgery = {}
-    for label, order in (("drop_largest_by_area", order_area), ("drop_largest_by_abs_dmdt", order_mass)):
-        for k in (1, 5, 10, 25, 50, 100, 250, 1000, 2494):  # 2494 ~ top 10%
-            keep = np.ones(x.size, bool)
-            keep[order[:k]] = False
-            surgery[f"{label}_k={k}"] = {
-                "n": int(keep.sum()),
-                "pearson_r": float(np.corrcoef(x[keep], y[keep])[0, 1]),
-                "r2": r2_centred_normal_eq(x[keep], y[keep]),
+    # ------------------------------------------ 2. headline, five routes + R5
+    head = r2_five_ways(db, dmdt)
+    head_rgi = r2_five_ways(hug, dmdt)
+    r5r, r5r2, r5n = quick(db, recon)
+    r5r_rgi, r5r2_rgi, _ = quick(hug, recon)
+    head["R5_reconstruction"] = {
+        "note": "file's dmdt column never used; target = dmdtda*area*1e-9",
+        "r2_db_area_vs_reconstructed": r5r2,
+        "r_db_area_vs_reconstructed": r5r,
+        "n": r5n,
+        "delta_vs_file_dmdt": float(r5r2 - head["r2_R1_numpy_corrcoef_sq"]),
+        "r2_rgi_area_vs_reconstructed": r5r2_rgi,
+        "r_rgi_area_vs_reconstructed": r5r_rgi,
+        "delta_rgi_vs_file_dmdt": float(r5r2_rgi - head_rgi["r2_R1_numpy_corrcoef_sq"]),
+    }
+    print("\n--- headline db_area_km2 (GLIMS) vs dmdt ---")
+    for k in (
+        "r2_R1_numpy_corrcoef_sq",
+        "r2_R2_statsmodels",
+        "r2_R3_sklearn",
+        "r2_R4_normal_equations",
+    ):
+        print(f"  {k:28s} {head[k]:.12f}")
+    print(
+        f"  R5 reconstruction            {r5r2:.12f}  (delta "
+        f"{r5r2-head['r2_R1_numpy_corrcoef_sq']:+.2e})"
+    )
+    print(
+        f"  n = {head['n']:,}  r = {head['r_numpy']:+.6f}  rho = "
+        f"{head['spearman_rho']:+.6f} (rho^2 = {head['spearman_rho_sq']:.4f})"
+    )
+    print(
+        f"  RGI/Hugonnet area vs dmdt: R2 = "
+        f"{head_rgi['r2_R1_numpy_corrcoef_sq']:.6f}, r = {head_rgi['r_numpy']:+.6f}, "
+        f"n = {head_rgi['n']:,}"
+    )
+
+    # ------------------------------------------------------ 3. per-cell n
+    predictors = {
+        "db_area_km2": db,
+        "rgi_area_km2": rgi,
+        "hugonnet_area_m2": hug,
+        "log10_db_area_km2": log_db,
+        "log10_rgi_area_km2": log_rgi,
+        "log10_hugonnet_area_m2": log_hug,
+        "landsat_ice_area_2024": ls24,
+        "landsat_ice_area_1990": ls90,
+        "log10_landsat_ice_area_2024": log_ls24,
+        "frac_area_change_rate_pct_yr": frac,
+        "retreat_rate_km2_per_year": retr,
+    }
+    targets = {"dmdt": dmdt, "dmdtda": dmdtda, "dvoldt": dvoldt}
+    n_audit = {}
+    for pn, pv in predictors.items():
+        n_audit[pn] = {
+            "n_finite": int(np.isfinite(pv).sum()),
+            "n_with_dmdt": int((np.isfinite(pv) & np.isfinite(dmdt)).sum()),
+            "dmdt_mask_subset_of_predictor_mask": bool(
+                np.all(np.isfinite(pv)[np.isfinite(dmdt)])
+            ),
+        }
+    ns = sorted({v["n_with_dmdt"] for v in n_audit.values()})
+    n_audit["_distinct_n_across_predictor_x_dmdt_cells"] = ns
+    n_audit["_all_cells_same_rows"] = bool(len(ns) == 1)
+    common = np.ones(len(df), bool)
+    for k, v in predictors.items():
+        if k == "landsat_ice_area_1990":
+            continue
+        common &= np.isfinite(v)
+    for v in targets.values():
+        common &= np.isfinite(v)
+    n_audit["_n_common_excl_ice_area_1990"] = int(common.sum())
+    strict = np.ones(len(df), bool)
+    for v in list(predictors.values()) + list(targets.values()):
+        strict &= np.isfinite(v)
+    n_audit["_n_common_all_columns"] = int(strict.sum())
+    print("\n--- per-cell n ---")
+    for pn, d in n_audit.items():
+        if pn.startswith("_"):
+            print(f"  {pn:44s} {d}")
+        else:
+            print(
+                f"  {pn:32s} finite {d['n_finite']:6d}  with dmdt "
+                f"{d['n_with_dmdt']:6d}  subset "
+                f"{d['dmdt_mask_subset_of_predictor_mask']}"
+            )
+
+    mat_pair, mat_common = {}, {}
+    for pn, pv in predictors.items():
+        mat_pair[pn], mat_common[pn] = {}, {}
+        for tn, tv in targets.items():
+            r, r2, n = quick(pv, tv)
+            mat_pair[pn][tn] = {"n": n, "r": r, "r2": r2}
+            rc, r2c, nc = quick(pv[common], tv[common])
+            mat_common[pn][tn] = {"n": nc, "r": rc, "r2": r2c}
+    print("\n--- vs dmdt: pairwise -> common subsample ---")
+    for pn in predictors:
+        a, b = mat_pair[pn]["dmdt"], mat_common[pn]["dmdt"]
+        print(
+            f"  {pn:32s} {a['r2']:.4f} (n={a['n']:5d}) -> {b['r2']:.4f} "
+            f"(n={b['n']:5d})  delta {b['r2']-a['r2']:+.4f}"
+        )
+
+    # ---------------------------------------------- 4. area column provenance
+    ok2 = np.isfinite(db) & np.isfinite(rgi) & (rgi > 0)
+    ratio = db[ok2] / rgi[ok2]
+    hm = np.isfinite(hug)
+    area_prov = {
+        "n": int(ok2.sum()),
+        "median_db_over_rgi": float(np.median(ratio)),
+        "frac_within_1pct": float(np.mean(np.abs(ratio - 1) < 0.01)),
+        "frac_off_gt_5pct": float(np.mean(np.abs(ratio - 1) > 0.05)),
+        "frac_off_gt_25pct": float(np.mean(np.abs(ratio - 1) > 0.25)),
+        "frac_off_gt_2x": float(np.mean((ratio > 2) | (ratio < 0.5))),
+        "n_rgi_lt_1km2_while_db_ge_1km2": int(np.sum(rgi[ok2] < 1.0)),
+        "hugonnet_area_is_rgi_x_1e6_max_rel_diff": float(
+            np.nanmax(np.abs(hug[hm] / 1e6 - rgi[hm]) / np.maximum(rgi[hm], 1e-12))
+        ),
+    }
+    with np.errstate(divide="ignore", invalid="ignore"):
+        wm = ok2 & (np.abs(db / np.where(rgi > 0, rgi, np.nan) - 1) < 0.05)
+    _, r2_wm_db, n_wm = quick(db[wm], dmdt[wm])
+    _, r2_wm_rgi, _ = quick(rgi[wm], dmdt[wm])
+    area_prov["restricted_to_db_within_5pct_of_rgi"] = {
+        "n": n_wm,
+        "r2_db_vs_dmdt": r2_wm_db,
+        "r2_rgi_vs_dmdt": r2_wm_rgi,
+        "note": (
+            "On glaciers where the two inventory areas agree, the two R^2 "
+            "converge.  The 0.543 vs 0.562 gap on the full sample is "
+            "GLIMS-to-RGI area-matching noise, not a scientific difference."
+        ),
+    }
+    print("\n--- area column provenance ---")
+    print(
+        f"  db/rgi median {area_prov['median_db_over_rgi']:.5f}; within 1%: "
+        f"{100*area_prov['frac_within_1pct']:.1f}%; off >25%: "
+        f"{100*area_prov['frac_off_gt_25pct']:.1f}%; off >2x: "
+        f"{100*area_prov['frac_off_gt_2x']:.2f}%; rgi<1km2 while db>=1km2: "
+        f"{area_prov['n_rgi_lt_1km2_while_db_ge_1km2']}"
+    )
+    print(
+        f"  hugonnet area == rgi_area_km2*1e6 to max rel diff "
+        f"{area_prov['hugonnet_area_is_rgi_x_1e6_max_rel_diff']:.2e}"
+    )
+    print(
+        f"  well-matched only (n={n_wm}): R2(db)={r2_wm_db:.4f} "
+        f"R2(rgi)={r2_wm_rgi:.4f}"
+    )
+
+    # ----------------------------------- 5. unstated filters / hostile sweep
+    sweep = {}
+
+    def add(tag, sel, pred=db, targ=dmdt):
+        r, r2, n = quick(pred[sel], targ[sel])
+        sweep[tag] = {"n": n, "r": r, "r2": r2, "above_one_sixth": bool(r2 > ONE_SIXTH)}
+
+    allr = np.ones(len(df), bool)
+    add("baseline_all_rows", allr)
+    add("METHODS_STATED_n_years_clean_ge_25", df["n_years_clean"].to_numpy() >= 25)
+    add("code_used_n_years_clean_ge_10", df["n_years_clean"].to_numpy() >= 10)
+    add("valid_obs_py_ge_10", df["valid_obs_py"].to_numpy(float) >= 10)
+    add("perc_area_meas_ge_0p8", df["perc_area_meas"].to_numpy(float) >= 0.8)
+    add("exclude_tidewater", ~df["is_tidewater"].to_numpy(bool))
+    add("retreat_p_lt_0p05", df["retreat_p"].to_numpy(float) < 0.05)
+    add("db_area_le_100_km2", db <= 100)
+    add("db_area_le_10_km2", db <= 10)
+    add("db_area_le_5_km2", db <= 5)
+    add("db_area_ge_10_km2", db >= 10)
+    add("mass_losing_only", dmdt < 0)
+    ok = np.isfinite(db) & np.isfinite(dmdt)
+    idx = np.where(ok)[0]
+    order = idx[np.argsort(db[idx])[::-1]]
+    for fd in (0.001, 0.01, 0.05, 0.10):
+        k = max(1, int(round(fd * idx.size)))
+        sel = ok.copy()
+        sel[order[:k]] = False
+        add(f"drop_largest_{fd:.3f}_by_db_area", sel)
+
+    # same, ranking and regressing on the RGI area (what A2.2's leverage used)
+    okr = np.isfinite(hug) & np.isfinite(dmdt)
+    idxr = np.where(okr)[0]
+    orderr = idxr[np.argsort(hug[idxr])[::-1]]
+    dmo = dmdt[okr]
+    dev2 = (dmo - dmo.mean()) ** 2
+    srt = np.argsort(hug[okr])[::-1]
+    lev_rgi = {}
+    for fd in (0.001, 0.01, 0.05, 0.10):
+        k = max(1, int(round(fd * idxr.size)))
+        sel = okr.copy()
+        sel[orderr[:k]] = False
+        _, r2d, nd = quick(hug[sel], dmdt[sel])
+        lev_rgi[f"drop_top_{fd:.3f}"] = {
+            "n": nd,
+            "r2": r2d,
+            "var_share_of_dropped": float(dev2[srt[:k]].sum() / dev2.sum()),
+        }
+    for cap in (1000.0, 100.0, 50.0, 10.0):
+        sel = okr & (hug / 1e6 <= cap)
+        _, r2c, nc = quick(hug[sel], dmdt[sel])
+        lev_rgi[f"cap_{cap:g}_km2"] = {"n": nc, "r2": r2c}
+
+    srt_dev = np.sort(dev2)[::-1]
+    cum = np.cumsum(srt_dev) / dev2.sum()
+    conc = {
+        "n": int(dmo.size),
+        "n_glaciers_holding_50pct_of_var_dmdt": int(np.searchsorted(cum, 0.50) + 1),
+        "n_glaciers_holding_90pct_of_var_dmdt": int(np.searchsorted(cum, 0.90) + 1),
+        "var_share_of_single_largest_contributor": float(srt_dev[0] / dev2.sum()),
+        "excess_kurtosis_dmdt": float(stats.kurtosis(dmo)),
+    }
+    print("\n--- filter sweep, R2(db_area, dmdt) ---")
+    for k, v in sweep.items():
+        print(
+            f"  {k:38s} n={v['n']:6d} R2={v['r2']:.4f} "
+            f"{'>1/6' if v['above_one_sixth'] else '<=1/6  <-- TITLE TRUE'}"
+        )
+    print("\n--- leverage on the RGI-area cell (the column A2.2's leverage used) ---")
+    for k, v in lev_rgi.items():
+        extra = (
+            f"var share dropped {100*v['var_share_of_dropped']:.1f}%"
+            if "var_share_of_dropped" in v
+            else ""
+        )
+        print(f"  {k:22s} n={v['n']:6d} R2={v['r2']:.4f} {extra}")
+    print(f"\n  Var(dmdt) concentration: {conc}")
+
+    # 5b. The size-cap result differs wildly between the two area columns
+    #     (db_area<=10 km^2 -> R^2 0.15; rgi_area<=10 km^2 -> R^2 0.46).
+    #     Disentangle: is that a real size effect or a GLIMS/RGI mismatch
+    #     artefact?  dmdt is built from the RGI area, so selecting on db_area
+    #     lets badly matched glaciers with large RGI area (hence large |dmdt|)
+    #     into a supposedly "small glacier" subset.
+    cap_dis = {}
+    for cap in (50.0, 10.0, 5.0):
+        sel_db = np.isfinite(db) & (db <= cap)
+        sel_rgi = np.isfinite(rgi) & (rgi <= cap)
+        sel_wm = wm & (db <= cap) & (rgi <= cap)
+        row = {}
+        for tag, sel in (
+            ("select_on_db_area", sel_db),
+            ("select_on_rgi_area", sel_rgi),
+            ("select_on_both_and_well_matched", sel_wm),
+        ):
+            _, r2a, na = quick(db[sel], dmdt[sel])
+            _, r2b, _ = quick(rgi[sel], dmdt[sel])
+            row[tag] = {
+                "n": na,
+                "r2_predictor_db_area": r2a,
+                "r2_predictor_rgi_area": r2b,
+                "frac_of_24941": float(na / 24941.0),
             }
-    for k, v in surgery.items():
-        print(f"    {k:34s} r={v['pearson_r']:+.4f}  R2={v['r2']:.4f}  n={v['n']}")
-    res["outlier_surgery"] = surgery
+        cap_dis[f"cap_{cap:g}_km2"] = row
+    print("\n--- size-cap disentangling (db vs rgi selection & predictor) ---")
+    for cap, row in cap_dis.items():
+        print(f"  {cap}")
+        for tag, v in row.items():
+            print(
+                f"    {tag:34s} n={v['n']:6d} ({100*v['frac_of_24941']:4.1f}% of "
+                f"sample)  R2(db)={v['r2_predictor_db_area']:.4f}  "
+                f"R2(rgi)={v['r2_predictor_rgi_area']:.4f}"
+            )
 
-    # winsorise at several percentiles
-    wins = {}
-    for p in (99.9, 99.5, 99.0, 95.0):
-        xa = np.clip(x, np.percentile(x, 100 - p), np.percentile(x, p))
-        ya = np.clip(y, np.percentile(y, 100 - p), np.percentile(y, p))
-        wins[f"winsorised_{p}"] = {"pearson_r": float(np.corrcoef(xa, ya)[0, 1]),
-                                   "r2": r2_centred_normal_eq(xa, ya), "n": int(x.size)}
-    res["winsorised"] = wins
-    print("    winsorised:", {k: round(v["r2"], 4) for k, v in wins.items()})
-
-    # rank-based and no-intercept variants
-    alt = {
-        "spearman_rho_squared": float(rho_glims ** 2),
-        "kendall_tau": float(stats.kendalltau(x, y).statistic),
-        "r2_no_intercept": float(1.0 - np.sum((y - (x @ y / (x @ x)) * x) ** 2) / np.sum(y ** 2)),
-        "r2_on_log10_area_vs_dmdt": r2_centred_normal_eq(np.log10(x), y),
-        "r2_on_sqrt_area_vs_dmdt": r2_centred_normal_eq(np.sqrt(x), y),
+    per_region = {}
+    o1 = df["o1_region"].to_numpy(float)
+    for reg in sorted({float(v) for v in o1[np.isfinite(o1)]}):
+        sel = o1 == reg
+        if sel.sum() < 50:
+            continue
+        _, r2a, na = quick(db[sel], dmdt[sel])
+        _, r2b, _ = quick(frac[sel], dmdtda[sel])
+        per_region[f"o1_{int(reg):02d}"] = {
+            "n": na,
+            "r2_db_area_vs_dmdt": r2a,
+            "r2_frac_rate_vs_dmdtda": r2b,
+        }
+    vals = [v["r2_db_area_vs_dmdt"] for v in per_region.values()]
+    per_region["_summary"] = {
+        "n_regions": len(vals),
+        "median": float(np.median(vals)),
+        "min": float(np.min(vals)),
+        "max": float(np.max(vals)),
+        "n_above_one_sixth": int(np.sum(np.array(vals) > ONE_SIXTH)),
     }
-    res["alternative_functional_forms"] = alt
-    print("    alt forms:", {k: round(v, 4) for k, v in alt.items()})
+    print("\n--- per RGI O1 region ---")
+    for k, v in per_region.items():
+        if k.startswith("_"):
+            continue
+        print(
+            f"  {k} n={v['n']:5d}  R2(area,dmdt)={v['r2_db_area_vs_dmdt']:.4f}  "
+            f"R2(frac,dmdtda)={v['r2_frac_rate_vs_dmdtda']:.4f}"
+        )
+    print(f"  {per_region['_summary']}")
 
-    # split-half stability
-    rng0 = np.random.default_rng(SEED)
-    halves = []
-    for _ in range(200):
-        idx = rng0.permutation(x.size)
-        h = idx[: x.size // 2]
-        halves.append(r2_centred_normal_eq(x[h], y[h]))
-    res["split_half_r2"] = {
-        "median": float(np.median(halves)),
-        "p2.5_p97.5": [float(np.percentile(halves, 2.5)), float(np.percentile(halves, 97.5))],
-        "n_splits": len(halves),
+    # ---------------------------------------- 6. functional-form readings
+    forms = {}
+
+    def addf(tag, x, y):
+        r, r2, n = quick(x, y)
+        forms[tag] = {"r": r, "r2": r2, "n": n, "title_true": bool(r2 < ONE_SIXTH)}
+
+    with np.errstate(invalid="ignore"):
+        sqrt_db = np.sqrt(np.where(db > 0, db, np.nan))
+    addf("linear_db_vs_dmdt", db, dmdt)
+    addf("linear_rgi_vs_dmdt", hug, dmdt)
+    addf("linear_landsat2024_vs_dmdt", ls24, dmdt)
+    addf("log10db_vs_dmdt", log_db, dmdt)
+    addf("log10rgi_vs_dmdt", log_rgi, dmdt)
+    addf("log10landsat2024_vs_dmdt", log_ls24, dmdt)
+    addf("sqrt_db_vs_dmdt", sqrt_db, dmdt)
+    addf("db_vs_abs_dmdt", db, np.abs(dmdt))
+    addf("retreat_rate_vs_dmdt", retr, dmdt)
+    addf("frac_rate_vs_dmdt", frac, dmdt)
+    addf("frac_rate_vs_dmdtda", frac, dmdtda)
+    addf("db_vs_dmdtda", db, dmdtda)
+    forms["rank_db_vs_dmdt_rho_squared"] = {
+        "r": head["spearman_rho"],
+        "r2": head["spearman_rho_sq"],
+        "n": head["n"],
+        "title_true": bool(head["spearman_rho_sq"] < ONE_SIXTH),
     }
-    print(f"    split-half R^2 median {np.median(halves):.4f} "
-          f"[{np.percentile(halves,2.5):.4f},{np.percentile(halves,97.5):.4f}]")
+    okq = np.isfinite(db) & np.isfinite(dmdt)
+    for deg in (2, 3):
+        X = np.column_stack([db[okq] ** p for p in range(deg + 1)])
+        beta, *_ = np.linalg.lstsq(X, dmdt[okq], rcond=None)
+        res = dmdt[okq] - X @ beta
+        sst = float(((dmdt[okq] - dmdt[okq].mean()) ** 2).sum())
+        r2p = float(1 - float(res @ res) / sst)
+        forms[f"poly{deg}_db_vs_dmdt"] = {
+            "r": None,
+            "r2": r2p,
+            "n": int(okq.sum()),
+            "title_true": bool(r2p < ONE_SIXTH),
+        }
+    print("\n--- functional forms ---")
+    for k, v in forms.items():
+        print(
+            f"  {k:34s} R2={v['r2']:.4f} n={v['n']:6d} "
+            f"{'TITLE-TRUE' if v['title_true'] else 'TITLE-FALSE'}"
+        )
 
-    # -------------------------------- [6] bootstrap: bias, percentile and BCa
-    print(f"\n[6] BOOTSTRAP ({N_BOOT} resamples) -- diagnosing the published CI")
+    # counterexample search against A2.2's decisive_finding wording
+    counter = []
+    for pn in predictors:
+        for tn in ("dmdt", "dvoldt"):
+            c = mat_pair[pn][tn]
+            if np.isfinite(c["r2"]) and c["r2"] < ONE_SIXTH:
+                counter.append(
+                    {"predictor": pn, "target": tn, "r2": c["r2"], "n": c["n"]}
+                )
+    decisive = {
+        "a2_2_says": (
+            "'the title is false under every reading in which glacier mass loss "
+            "means how much mass a glacier loses'"
+        ),
+        "counterexamples": counter,
+        "n_counterexamples": len(counter),
+        "verdict": (
+            "OVERCLAIM in the decisive_finding string.  Readings exist where the "
+            "mass noun IS a total (dmdt/dvoldt) and R^2 < 1/6, so the title is "
+            "TRUE under them.  A2.2's own JSON body carries the qualifier 'on a "
+            "linear scale'; the decisive_finding sentence drops it, and A2.2's "
+            "own caveat 9 concedes the log reading is a knife edge."
+            if counter
+            else "no counterexample; the wording stands"
+        ),
+    }
+    print("\n--- counterexamples to 'FALSE under EVERY total-mass reading' ---")
+    for c in counter:
+        print(f"  {c['predictor']:32s} vs {c['target']:7s} R2={c['r2']:.4f} n={c['n']}")
+
+    # ------------------------------------- 7. iid vs spatial cluster bootstrap
+    lat = df["CenLat"].to_numpy(float)
+    lon = df["CenLon"].to_numpy(float)
+    bad = ~np.isfinite(lat) | ~np.isfinite(lon)
+    lat = np.where(bad, df["lat"].to_numpy(float), lat)
+    lon = np.where(bad, df["lon"].to_numpy(float), lon)
+    cell = np.where(
+        np.isfinite(lat) & np.isfinite(lon),
+        np.floor(lat / 2.0) * 1000 + np.floor(lon / 2.0),
+        -99999.0,
+    )
+    n_cells = int(pd.unique(cell).size)
+    boots = {"_n_2deg_cells": n_cells}
+    for tag, xv, yv in [
+        ("db_area_vs_dmdt", db, dmdt),
+        ("log10_db_area_vs_dmdt", log_db, dmdt),
+        ("log10_rgi_area_vs_dmdt", log_rgi, dmdt),
+        ("frac_rate_vs_dmdtda", frac, dmdtda),
+    ]:
+        boots[tag + "__iid"] = boot(xv, yv)
+        boots[tag + "__cluster2deg"] = boot(xv, yv, groups=cell)
+    print(f"\n--- bootstraps (2-deg cells: {n_cells}) ---")
+    for k, v in boots.items():
+        if k.startswith("_"):
+            continue
+        print(
+            f"  {k:42s} R2={v['r2_point']:.4f} CI[{v['r2_ci95_percentile'][0]:.4f},"
+            f"{v['r2_ci95_percentile'][1]:.4f}] bias={v['bootstrap_bias_in_r2']:+.4f} "
+            f"P(R2<1/6)={v['P_r2_below_one_sixth']:.3f}"
+        )
+
+    # ------------------------------------------------------- 8. mechanism
+    mm = np.isfinite(db) & np.isfinite(dmdt) & np.isfinite(dmdtda) & np.isfinite(hug)
+    A_db, A_rgi, B, M = db[mm], hug[mm], dmdtda[mm], dmdt[mm]
     rng = np.random.default_rng(SEED)
-    n = x.size
-    boot_r2 = np.empty(N_BOOT)
-    for b in range(N_BOOT):
-        idx = rng.integers(0, n, n)
-        boot_r2[b] = np.corrcoef(x[idx], y[idx])[0, 1] ** 2
-    pt = routes["centred_normal_equations"]
-    pct_of_point = float((boot_r2 < pt).mean())
-    # BCa
-    z0 = stats.norm.ppf(np.clip(pct_of_point, 1e-9, 1 - 1e-9))
-    # jackknife acceleration on a 3000-point subsample of the jackknife (exact
-    # jackknife is O(n) refits; each refit is O(n) so O(n^2)=6e8 -- use the
-    # closed-form leave-one-out update instead via sufficient statistics)
-    sx, sy, sxx, syy, sxy = x.sum(), y.sum(), (x * x).sum(), (y * y).sum(), (x * y).sum()
-    nn = n - 1
-    Sx = sx - x; Sy = sy - y; Sxx = sxx - x * x; Syy = syy - y * y; Sxy = sxy - x * y
-    cov = Sxy / nn - (Sx / nn) * (Sy / nn)
-    vx = Sxx / nn - (Sx / nn) ** 2
-    vy = Syy / nn - (Sy / nn) ** 2
-    jack = cov ** 2 / (vx * vy)
-    jm = jack.mean()
-    a_hat = float(np.sum((jm - jack) ** 3) / (6.0 * np.sum((jm - jack) ** 2) ** 1.5))
-    def bca(alpha):
-        za = stats.norm.ppf(alpha)
-        return float(stats.norm.cdf(z0 + (z0 + za) / (1 - a_hat * (z0 + za))))
-    lo_a, hi_a = bca(0.025), bca(0.975)
-    bca_ci = [float(np.quantile(boot_r2, lo_a)), float(np.quantile(boot_r2, hi_a))]
-    pctl_ci = [float(np.quantile(boot_r2, 0.025)), float(np.quantile(boot_r2, 0.975))]
-    res["bootstrap_diagnosis"] = {
-        "point_r2": pt,
-        "boot_mean_r2": float(boot_r2.mean()),
-        "boot_median_r2": float(np.median(boot_r2)),
-        "bootstrap_bias": float(boot_r2.mean() - pt),
-        "percentile_of_point_estimate_in_boot_dist": pct_of_point,
-        "percentile_ci95": pctl_ci,
-        "bca_ci95": bca_ci,
-        "bca_z0": float(z0),
-        "bca_a": a_hat,
-        "jackknife_max_single_point_influence_on_r2": float(np.max(np.abs(jack - pt))),
-        "note": ("the published percentile CI [0.515,0.631] sits ABOVE its own point "
-                 "estimate because the bootstrap distribution of r^2 is upward-biased "
-                 "and right-skewed under heavy tails; BCa corrects this"),
+    nd_null, nr_null = np.empty(N_PERM), np.empty(N_PERM)
+    for t in range(N_PERM):
+        p = rng.permutation(B.size)
+        Mn = B[p] * A_rgi * 1e-9
+        nd_null[t] = np.corrcoef(A_db, Mn)[0, 1] ** 2
+        nr_null[t] = np.corrcoef(A_rgi, Mn)[0, 1] ** 2
+    obs_db = float(np.corrcoef(A_db, M)[0, 1] ** 2)
+    obs_rgi = float(np.corrcoef(A_rgi, M)[0, 1] ** 2)
+    hat = float(np.mean(B)) * A_rgi * 1e-9
+    mech = {
+        "shuffled_balance_null": {
+            "n": int(mm.sum()),
+            "n_perm": N_PERM,
+            "seed": SEED,
+            "db_area": {
+                "observed_r2": obs_db,
+                "null_median": float(np.median(nd_null)),
+                "null_ci95": [
+                    float(np.percentile(nd_null, 2.5)),
+                    float(np.percentile(nd_null, 97.5)),
+                ],
+                "pctile_of_observed": float(100 * np.mean(nd_null < obs_db)),
+            },
+            "rgi_area": {
+                "observed_r2": obs_rgi,
+                "null_median": float(np.median(nr_null)),
+                "null_ci95": [
+                    float(np.percentile(nr_null, 2.5)),
+                    float(np.percentile(nr_null, 97.5)),
+                ],
+                "pctile_of_observed": float(100 * np.mean(nr_null < obs_rgi)),
+                "frac_null_below_one_sixth": float(np.mean(nr_null < ONE_SIXTH)),
+            },
+            "apples_to_apples_note": (
+                "A2.2's null is built on the RGI area (the factor inside the "
+                "identity) and must be compared with the RGI observed value "
+                "0.5617, NOT with the 0.5434 GLIMS headline it is juxtaposed "
+                "with in the decisive_finding.  Both comparisons are given here."
+            ),
+        },
+        "constant_balance_model_skill_r2": float(
+            1 - float(((M - hat) ** 2).sum()) / float(((M - M.mean()) ** 2).sum())
+        ),
     }
-    print(f"    point R^2 = {pt:.4f};  bootstrap mean = {boot_r2.mean():.4f} "
-          f"(bias {boot_r2.mean()-pt:+.4f})")
-    print(f"    point estimate sits at the {pct_of_point*100:.1f}th percentile of the boot dist")
-    print(f"    percentile CI {pctl_ci[0]:.4f}-{pctl_ci[1]:.4f}   BCa CI {bca_ci[0]:.4f}-{bca_ci[1]:.4f}")
-    print(f"    single worst leave-one-out swing in R^2 = {np.max(np.abs(jack-pt)):.4f}")
-
-    # ------------------------- [7] measurement-error weighted fit (err_dmdt)
-    print("\n[7] MEASUREMENT-ERROR WEIGHTED LEAST SQUARES (err_dmdt, unused upstream)")
-    mw = m & masks["err_dmdt"] & (err_dmdt > 0)
-    xw, yw, ew = db_area[mw], dmdt[mw], err_dmdt[mw]
-    w = 1.0 / ew ** 2
-    w = w / w.sum()
-    xbar = np.sum(w * xw); ybar = np.sum(w * yw)
-    b1 = np.sum(w * (xw - xbar) * (yw - ybar)) / np.sum(w * (xw - xbar) ** 2)
-    resid_w = yw - (ybar + b1 * (xw - xbar))
-    r2_w = float(1 - np.sum(w * resid_w ** 2) / np.sum(w * (yw - ybar) ** 2))
-    res["error_weighted"] = {
-        "n": int(mw.sum()),
-        "weighted_r2": r2_w,
-        "unweighted_r2_same_rows": r2_centred_normal_eq(xw, yw),
-        "note": "weights 1/err_dmdt^2; large glaciers have large ABSOLUTE err_dmdt so "
-                "this weighting down-weights exactly the points that carry the 54%",
-    }
-    print(f"    weighted R^2 = {r2_w:.4f}   (unweighted on the same rows "
-          f"{r2_centred_normal_eq(xw, yw):.4f}, n = {int(mw.sum())})")
-
-    # --------------------- [8] size-free test: partial correlation, not deciles
-    print("\n[8] SIZE-FREE TEST -- partial correlation given inventory area")
-    def partial_r(a, b, ctrl):
-        mm = np.isfinite(a) & np.isfinite(b) & np.isfinite(ctrl)
-        A, B, C = a[mm], b[mm], ctrl[mm]
-        ra = A - np.polyval(np.polyfit(C, A, 1), C)
-        rb = B - np.polyval(np.polyfit(C, B, 1), C)
-        return float(np.corrcoef(ra, rb)[0, 1]), int(mm.sum())
-    la = np.log10(np.where(db_area > 0, db_area, np.nan))
-    pr_ret, n_pr = partial_r(retreat, dmdt, la)
-    pr_frac, n_pf = partial_r(frac_rate, dmdt, la)
-    pr_frac_da, n_pfd = partial_r(frac_rate, dmdtda, la)
-    res["partial_correlations_controlling_log_area"] = {
-        "retreat_rate_vs_dmdt": {"partial_r": pr_ret, "partial_r2": pr_ret ** 2, "n": n_pr},
-        "frac_rate_vs_dmdt": {"partial_r": pr_frac, "partial_r2": pr_frac ** 2, "n": n_pf},
-        "frac_rate_vs_dmdtda": {"partial_r": pr_frac_da, "partial_r2": pr_frac_da ** 2, "n": n_pfd},
-    }
-    print(f"    retreat_rate -> dmdt   | log area : partial r={pr_ret:+.4f}  r^2={pr_ret**2:.4f}  n={n_pr}")
-    print(f"    frac_rate    -> dmdt   | log area : partial r={pr_frac:+.4f}  r^2={pr_frac**2:.4f}  n={n_pf}")
-    print(f"    frac_rate    -> dmdtda | log area : partial r={pr_frac_da:+.4f} r^2={pr_frac_da**2:.4f} n={n_pfd}")
-
-    # ------------- [8b] partial correlation controlling RAW area (the right one:
-    #                   dmdt scales LINEARLY with area, so log area under-controls)
-    def part_multi(a, b, ctrls):
-        mm = np.isfinite(a) & np.isfinite(b)
-        for c in ctrls:
-            mm &= np.isfinite(c)
-        X = np.column_stack([np.ones(int(mm.sum()))] + [c[mm] for c in ctrls])
-        ra = a[mm] - X @ np.linalg.lstsq(X, a[mm], rcond=None)[0]
-        rb = b[mm] - X @ np.linalg.lstsq(X, b[mm], rcond=None)[0]
-        return float(np.corrcoef(ra, rb)[0, 1]), int(mm.sum())
-
-    ctrl_sets = {
-        "raw_area": [db_area],
-        "log_area": [la],
-        "raw+log_area": [db_area, la],
-        "raw+log+area_squared": [db_area, la, db_area ** 2],
-    }
-    pc = {}
-    print("\n[8b] SAME TEST, CONTROL SET VARIED (this is where deciles disagree)")
-    for lbl, ctrls in ctrl_sets.items():
-        rr, nn_ = part_multi(retreat, dmdt, ctrls)
-        rf, _ = part_multi(frac_rate, dmdt, ctrls)
-        rd, _ = part_multi(frac_rate, dmdtda, ctrls)
-        pc[lbl] = {"retreat_to_dmdt_partial_r2": rr ** 2,
-                   "frac_to_dmdt_partial_r2": rf ** 2,
-                   "frac_to_dmdtda_partial_r2": rd ** 2, "n": nn_}
-        print(f"    ctrl={lbl:22s} retreat->dmdt r2={rr**2:.4f} | frac->dmdt r2={rf**2:.4f} "
-              f"| frac->dmdtda r2={rd**2:.4f}")
-    res["partial_correlation_control_sensitivity"] = pc
-
-    # --------- [8c] does the identity ALONE reproduce 54%?  product-artefact test
-    #           shuffle dmdtda across glaciers (destroys every glaciological link
-    #           between specific balance and size) and rebuild dmdt from the identity
-    print("\n[8c] PRODUCT-ARTEFACT PERMUTATION TEST (their mechanism claim, quantified)")
-    rngp = np.random.default_rng(SEED + 7)
-    A_, b_ = hug_area[mi], dmdtda[mi]
-    xg = db_area[mi]
-    rs_perm = np.array([np.corrcoef(xg, 1e-9 * A_ * rngp.permutation(b_))[0, 1]
-                        for _ in range(400)])
-    res["product_artefact_permutation"] = {
-        "n_perm": 400,
-        "observed_r": float(np.corrcoef(xg, dmdt[mi])[0, 1]),
-        "observed_r2": float(np.corrcoef(xg, dmdt[mi])[0, 1] ** 2),
-        "permuted_mean_r": float(rs_perm.mean()),
-        "permuted_mean_r2": float(np.mean(rs_perm ** 2)),
-        "permuted_r_ci95": [float(np.percentile(rs_perm, 2.5)), float(np.percentile(rs_perm, 97.5))],
-        "fraction_of_observed_r2_reproduced_by_pure_product": float(
-            np.mean(rs_perm ** 2) / np.corrcoef(xg, dmdt[mi])[0, 1] ** 2),
-        "interpretation": ("with all glaciological information in dmdtda destroyed by "
-                           "permutation, the product 1e-9*A*b_shuffled still correlates "
-                           "with area at this level -- the 54% is a product artefact"),
-    }
-    print(f"    observed R^2 = {np.corrcoef(xg,dmdt[mi])[0,1]**2:.4f}; "
-          f"permuted-dmdtda R^2 = {np.mean(rs_perm**2):.4f} "
-          f"({np.mean(rs_perm**2)/np.corrcoef(xg,dmdt[mi])[0,1]**2*100:.0f}% of it)")
-
-    # --------------------- [8d] weighting sweep (how far can a referee move it?)
-    print("\n[8d] WEIGHTING SWEEP -- the full range a hostile referee can reach")
-    xw2, yw2, ew2 = db_area[m], dmdt[m], err_dmdt[m]
-    wsweep = {}
-    for wname, wv in [("uniform", np.ones_like(xw2)), ("1/err_dmdt", 1.0 / ew2),
-                      ("1/err_dmdt^2", 1.0 / ew2 ** 2), ("1/area", 1.0 / xw2),
-                      ("1/area^2", 1.0 / xw2 ** 2)]:
-        wv = wv / wv.sum()
-        mx, my = np.sum(wv * xw2), np.sum(wv * yw2)
-        rw = (np.sum(wv * (xw2 - mx) * (yw2 - my))
-              / np.sqrt(np.sum(wv * (xw2 - mx) ** 2) * np.sum(wv * (yw2 - my) ** 2)))
-        wsweep[wname] = {"weighted_r": float(rw), "weighted_r2": float(rw ** 2)}
-        print(f"    weights {wname:14s} r={rw:+.4f}  R2={rw**2:.4f}")
-    res["weighting_sweep"] = wsweep
-    res["err_dmdt_scales_with_size"] = {
-        "spearman_rho_err_dmdt_vs_db_area": float(stats.spearmanr(ew2, xw2).statistic),
-        "pearson_r_err_dmdt_vs_db_area": float(np.corrcoef(ew2, xw2)[0, 1]),
+    q = np.quantile(A_db, np.linspace(0, 1, 11))
+    dec = []
+    for k in range(10):
+        lo, hi = q[k], q[k + 1]
+        s = (A_db >= lo) & ((A_db <= hi) if k == 9 else (A_db < hi))
+        if s.sum() < 50:
+            continue
+        _, r2d, nn = quick(A_db[s], M[s])
+        _, r2s, _ = quick(A_db[s], B[s])
+        dec.append(
+            {
+                "decile": k + 1,
+                "lo_km2": float(lo),
+                "hi_km2": float(hi),
+                "n": nn,
+                "r2_area_dmdt": r2d,
+                "r2_area_dmdtda": r2s,
+            }
+        )
+    mech["within_area_decile"] = dec
+    mech["mean_within_decile_r2_area_dmdt"] = float(
+        np.mean([d["r2_area_dmdt"] for d in dec])
+    )
+    ls = mm & (dmdt < 0) & (dmdtda < 0)
+    la = np.log10(hug[ls])
+    lb = np.log10(np.abs(dmdtda[ls]))
+    lmv = np.log10(np.abs(dmdt[ls]))
+    vl = float(np.var(lmv))
+    cab = float(np.cov(la, lb, bias=True)[0, 1])
+    mech["log_variance_decomposition"] = {
+        "n": int(ls.sum()),
+        "var_log_abs_dmdt": vl,
+        "share_area": float(np.var(la) / vl),
+        "share_specific_balance": float(np.var(lb) / vl),
+        "share_2cov": float(2 * cab / vl),
+        "shares_sum_to": float((np.var(la) + np.var(lb) + 2 * cab) / vl),
     }
 
-    # ------------- [8e] reading D and E recomputed with EVERY area column
-    print("\n[8e] READINGS D and E ARE COLUMN-DEPENDENT")
-    log_variants = {
-        "log10_db_area_GLIMS": np.log10(np.where(db_area > 0, db_area, np.nan)),
-        "log10_rgi_area": np.log10(np.where(rgi_area > 0, rgi_area, np.nan)),
-        "log10_ice_area_2024_SATELLITE": np.log10(np.where(ice24 > 0, ice24, np.nan)),
+    def nested(y, cols):
+        arrs = [np.asarray(c, float) for c in cols]
+        m = np.isfinite(np.asarray(y, float))
+        for a_ in arrs:
+            m &= np.isfinite(a_)
+        X = np.column_stack([np.ones(int(m.sum()))] + [a_[m] for a_ in arrs])
+        yy = np.asarray(y, float)[m]
+        beta, *_ = np.linalg.lstsq(X, yy, rcond=None)
+        res = yy - X @ beta
+        sst = float(((yy - yy.mean()) ** 2).sum())
+        return float(1 - float(res @ res) / sst), int(m.sum())
+
+    nest = {}
+    for tn, tv in targets.items():
+        a1, _ = nested(tv, [hug])
+        a2_, n2 = nested(tv, [hug, frac])
+        a3, _ = nested(tv, [frac])
+        nest[tn] = {
+            "r2_size_only": a1,
+            "r2_size_plus_trend": a2_,
+            "r2_trend_only": a3,
+            "incremental_r2_of_trend": a2_ - a1,
+            "n": n2,
+        }
+    mech["nested_ols"] = nest
+    print("\n--- mechanism ---")
+    s = mech["shuffled_balance_null"]
+    print(
+        f"  db_area : observed {s['db_area']['observed_r2']:.4f}  null median "
+        f"{s['db_area']['null_median']:.4f} CI "
+        f"[{s['db_area']['null_ci95'][0]:.4f},{s['db_area']['null_ci95'][1]:.4f}] "
+        f"pctile {s['db_area']['pctile_of_observed']:.1f}"
+    )
+    print(
+        f"  rgi_area: observed {s['rgi_area']['observed_r2']:.4f}  null median "
+        f"{s['rgi_area']['null_median']:.4f} CI "
+        f"[{s['rgi_area']['null_ci95'][0]:.4f},{s['rgi_area']['null_ci95'][1]:.4f}] "
+        f"pctile {s['rgi_area']['pctile_of_observed']:.1f}"
+    )
+    print(f"  constant-balance skill R2 {mech['constant_balance_model_skill_r2']:.4f}")
+    print(
+        f"  mean within-decile R2(area,dmdt) "
+        f"{mech['mean_within_decile_r2_area_dmdt']:.4f}"
+    )
+    lv = mech["log_variance_decomposition"]
+    print(
+        f"  log decomposition n={lv['n']}: area {lv['share_area']:.4f} + balance "
+        f"{lv['share_specific_balance']:.4f} + 2cov {lv['share_2cov']:.4f} = "
+        f"{lv['shares_sum_to']:.8f}"
+    )
+    for tn, d in nest.items():
+        print(
+            f"  nested[{tn:6s}] size {d['r2_size_only']:.4f} -> +trend "
+            f"{d['r2_size_plus_trend']:.4f} (delta "
+            f"{d['incremental_r2_of_trend']:+.4f}); trend alone "
+            f"{d['r2_trend_only']:.4f}"
+        )
+
+    # ------------------------------------ 9. is the matched subset size-biased?
+    try:
+        pop = pd.read_csv(COMBINED, usecols=["glac_id", "db_area_km2"], low_memory=False)
+        inm = pop["glac_id"].isin(set(df["glac_id"]))
+        subset_bias = {
+            "n_population": int(len(pop)),
+            "n_matched": int(inm.sum()),
+            "n_matched_rows_not_in_population": int(
+                len(set(df["glac_id"]) - set(pop["glac_id"]))
+            ),
+            "median_db_area_matched": float(pop.loc[inm, "db_area_km2"].median()),
+            "median_db_area_unmatched": float(pop.loc[~inm, "db_area_km2"].median()),
+            "mean_db_area_matched": float(pop.loc[inm, "db_area_km2"].mean()),
+            "mean_db_area_unmatched": float(pop.loc[~inm, "db_area_km2"].mean()),
+            "note": (
+                "The Hugonnet-matched subset is a size-biased sample of the "
+                "48,285-glacier analysis population; any R^2 quoted on it is "
+                "conditional on that selection."
+            ),
+        }
+        print("\n--- matched-subset size bias ---")
+        print(
+            f"  matched {subset_bias['n_matched']:,}/{subset_bias['n_population']:,}; "
+            f"median db_area matched {subset_bias['median_db_area_matched']:.3f} vs "
+            f"unmatched {subset_bias['median_db_area_unmatched']:.3f} km^2"
+        )
+    except Exception as e:  # pragma: no cover
+        subset_bias = {"error": str(e)}
+
+    # ------------------------------------------------- 10. manuscript reading
+    fm = np.isfinite(frac) & np.isfinite(dmdtda)
+    r_ms, r2_ms, n_ms = quick(frac, dmdtda)
+    rho_ms = float(stats.spearmanr(frac[fm], dmdtda[fm]).statistic)
+    r_st, r2_st, n_st = quick(db, dmdtda)
+    ms = {
+        "frac_rate_vs_dmdtda": {"r": r_ms, "r2": r2_ms, "rho": rho_ms, "n": n_ms},
+        "static_db_area_vs_dmdtda": {"r": r_st, "r2": r2_st, "n": n_st},
+        "unexplained_fraction_linear": float(1 - r2_ms),
     }
-    rd_cells, re_cells = {}, {}
-    for k, v in log_variants.items():
-        c = full_cell(v, dmdt)
-        c["title_true_at_one_sixth"] = bool(c["r2"] < THRESH)
-        rd_cells[k] = c
-        sel = (dmdt < 0) & np.isfinite(v)
-        rr = float(np.corrcoef(v[sel], np.log10(-dmdt[sel]))[0, 1])
-        re_cells[k] = {"pearson_r": rr, "r2": rr ** 2, "n": int(sel.sum())}
-        print(f"    D: {k:32s} R2={c['r2']:.4f} n={c['n']} title="
-              f"{'TRUE' if c['title_true_at_one_sixth'] else 'FALSE'}")
-    for k, v in re_cells.items():
-        print(f"    E: {k:32s} R2={v['r2']:.4f} n={v['n']}")
-    res["reading_D_by_area_column"] = rd_cells
-    res["reading_E_by_area_column"] = re_cells
+    print("\n--- manuscript reading ---")
+    print(
+        f"  frac rate vs dmdtda: r={r_ms:+.4f} R2={r2_ms:.4f} rho={rho_ms:+.4f} "
+        f"n={n_ms:,}"
+    )
+    print(f"  static db_area vs dmdtda: r={r_st:+.4f} R2={r2_st:.6f} n={n_st:,}")
 
-    # ------------- [8f] does every cell really share the same rows?  (their caveat)
-    print("\n[8f] PER-CELL n AUDIT (their caveat says n varies by cell)")
-    preds = {"db_area_km2": db_area, "rgi_area_km2": rgi_area, "area_hugonnet_m2": hug_area,
-             "log10_db": np.log10(np.where(db_area > 0, db_area, np.nan)),
-             "log10_rgi": np.log10(np.where(rgi_area > 0, rgi_area, np.nan)),
-             "log10_hug": np.log10(np.where(hug_area > 0, hug_area, np.nan)),
-             "frac_rate": frac_rate, "retreat_rate": retreat}
-    tgts = {"dmdt": dmdt, "dmdtda": dmdtda, "dvoldt": dvoldt}
-    cell_ns, ref_mask = set(), None
-    same_rows = True
-    for tn, tv in tgts.items():
-        for pn, pv in preds.items():
-            mk = np.isfinite(tv) & np.isfinite(pv)
-            cell_ns.add(int(mk.sum()))
-            if ref_mask is None:
-                ref_mask = mk
-            elif not (mk == ref_mask).all():
-                same_rows = False
-    res["per_cell_n_audit"] = {
-        "distinct_n_across_all_24_cells": sorted(cell_ns),
-        "all_cells_use_identical_rows": bool(same_rows),
-        "verdict_on_their_caveat": ("their caveat 'every cell is on its own pairwise-complete "
-                                    "set, so cells are not strictly comparable' is FALSE for "
-                                    "their own 8x3 matrix: all 24 cells are the same 24,941 rows"),
+    payload = {
+        "item_id": "A2.2_total_vs_specific",
+        "verifier": "adversarial replication round 2",
+        "git_sha": sha,
+        "git_branch": sh("git", "rev-parse", "--abbrev-ref", "HEAD"),
+        "tex_md5_guard": guard,
+        "source_csv": str(MATCHED.relative_to(REPO)),
+        "seed": SEED,
+        "n_boot": N_BOOT,
+        "n_perm": N_PERM,
+        "one_sixth": ONE_SIXTH,
+        "provenance": prov,
+        "units_and_identity": units,
+        "headline_db_area_vs_dmdt": head,
+        "headline_rgi_area_vs_dmdt": head_rgi,
+        "per_cell_n_audit": n_audit,
+        "matrix_pairwise": mat_pair,
+        "matrix_common_subsample": mat_common,
+        "area_column_provenance": area_prov,
+        "filter_sweep": sweep,
+        "size_cap_disentangle": cap_dis,
+        "leverage_on_rgi_area_cell": lev_rgi,
+        "variance_concentration": conc,
+        "per_rgi_region": per_region,
+        "functional_forms": forms,
+        "decisive_finding_wording_test": decisive,
+        "bootstraps": boots,
+        "mechanism": mech,
+        "matched_subset_size_bias": subset_bias,
+        "manuscript_reading": ms,
     }
-    print(f"    distinct n across all 24 cells: {sorted(cell_ns)}  identical rows: {same_rows}")
-
-    # ---------------- [8g] GLIMS vs RGI area agreement / matching quality
-    ratio = db_area / rgi_area
-    res["glims_vs_rgi_matching_quality"] = {
-        "pearson_r": float(np.corrcoef(db_area, rgi_area)[0, 1]),
-        "median_ratio_db_over_rgi": float(np.median(ratio)),
-        "pct_ratio_outside_0.8_to_1.25": float(100 * np.mean((ratio < 0.8) | (ratio > 1.25))),
-        "n_rgi_area_below_1km2_while_db_area_ge_1km2": int(np.sum(rgi_area < 1.0)),
-        "min_rgi_area_km2": float(np.nanmin(rgi_area)),
-        "min_db_area_km2": float(np.nanmin(db_area)),
-    }
-    print("\n[8g] GLIMS vs RGI area for the SAME glacier: "
-          f"r={np.corrcoef(db_area, rgi_area)[0,1]:.4f}, "
-          f"{100*np.mean((ratio<0.8)|(ratio>1.25)):.1f}% disagree by >25%, "
-          f"{int(np.sum(rgi_area<1.0))} matched glaciers have RGI area < 1 km2")
-
-    # ---------------------------------- [9] the manuscript's intended pairing
-    print("\n[9] MANUSCRIPT'S OWN PAIRING (control replication)")
-    ms = full_cell(frac_rate, dmdtda)
-    res["manuscript_pairing_frac_rate_to_dmdtda"] = ms
-    print(f"    frac_rate -> dmdtda : r={ms['pearson_r']:+.4f} rho={ms['spearman_rho']:+.4f} "
-          f"R2={ms['r2']:.4f} n={ms['n']}  (title threshold {THRESH:.4f})")
-
-    # ---------------------------------------------------------------- verdict
-    r2_glims = routes["centred_normal_equations"]
-    res["verdict"] = {
-        "f5_assertion_reproduces": bool(abs(r2_glims * 100 - 54.3) < 0.1 and abs(r_glims + 0.737) < 0.001
-                                        and int(m.sum()) == 24941),
-        "recomputed_pct": 100.0 * r2_glims,
-        "recomputed_r": r_glims,
-        "recomputed_n": int(m.sum()),
-    }
-    print("\n[VERDICT] F5 assertion reproduces exactly:", res["verdict"]["f5_assertion_reproduces"])
-    print(f"          {100*r2_glims:.2f}% , r = {r_glims:+.4f} , n = {int(m.sum())}")
-
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(res, indent=2, default=float))
+
+    def default(o):
+        if isinstance(o, np.integer):
+            return int(o)
+        if isinstance(o, np.floating):
+            return float(o)
+        if isinstance(o, np.bool_):
+            return bool(o)
+        if isinstance(o, np.ndarray):
+            return o.tolist()
+        raise TypeError(str(type(o)))
+
+    with open(OUT, "w") as fh:
+        json.dump(payload, fh, indent=2, default=default, allow_nan=True)
     print(f"\nwrote {OUT.relative_to(REPO)}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

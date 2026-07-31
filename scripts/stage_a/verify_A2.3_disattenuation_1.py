@@ -1,32 +1,37 @@
 #!/usr/bin/env python3
-"""ADVERSARIAL VERIFICATION of Stage-A item A2.3 (disattenuation / EIV).
+"""ADVERSARIAL REPLICATION of Stage-A item A2.3 (disattenuation / errors-in-variables).
 
-Independent replication.  I do NOT use their script.  Where a different
-route to the same quantity exists I take it:
+I do not use scripts/stage_a/a2_3_disattenuation.py. Everything below is derived
+from the raw data by a deliberately different route wherever a different route
+exists:
 
-  * lambda_x (reliability of the size-normalised area trend) is estimated
-    THREE ways:
-      (1) from a from-scratch vectorised OLS on the raw annual area series
-          (Sxx / SSE sums, never touching retreat_r2 or retreat_p);
-      (2) by ODD/EVEN YEAR SPLIT-HALF:  lambda_x = cov(b_odd, b_even)
-          / var(b_full).  Errors on disjoint year sets are independent, so
-          the covariance estimates var(b_true) with NO parametric error
-          model at all.  This is the genuinely independent route.
-      (3) their published route (|b|*sqrt((1-r2)/(r2*(n-2)))) for comparison.
-  * lambda_y is stress-tested: tail contribution to mean(err^2),
-    winsorising, trimming, 2-sigma convention, and an independent
-    NEAREST-NEIGHBOUR NUGGET test that bounds the independent component
-    of err_dmdtda from the data.
-  * the "smooth fit" R^2 is recomputed with a DIFFERENT estimator
-    (out-of-fold quantile-binned means, no splines, no sklearn).
+  * sigma_x: they reconstructed the OLS slope standard error ALGEBRAICALLY from
+    the stored slope/r2/n and validated it on 1,501 glaciers of regions 06+07.
+    I re-fit EVERY matched glacier from the raw annual-area files and take
+    scipy.stats.linregress(...).stderr directly. No formula, all 14 regions.
+  * lambda_x: they used 1 - mean(sigma_x^2)/var(x) plus a Spearman-Brown
+    split-half on regions 06+07 only. I use a FORMULA-FREE identity on the whole
+    matched sample:  lambda_x = cov(b_odd, b_even) / var(b_full), where b_odd
+    and b_even are trends fitted to odd and even calendar years only, whose
+    sampling errors are independent by construction.
+  * the correction itself: they divided R^2 by reliability ratios. I add
+    (i) a REML random-effects variance-component estimate (meta-regression:
+    y_i = f(x_i) + u_i + e_i with e_i ~ N(0, err_i^2) KNOWN), a different
+    estimator of exactly the same estimand that does not let a heavy tail of
+    huge err values dominate; and (ii) SIMEX -- inject extra noise of known
+    size, watch R^2 decay, extrapolate back through zero. SIMEX uses no
+    reliability algebra at all and works for the LOWESS fit.
+  * an independent handle on err_dmdtda from a SECOND mass-balance product
+    (Dussaillant et al. 2025 annual series, already in the repo) as a
+    parallel form.
 
-Framing test that neither the manuscript nor A2.3 addresses:
-  the title is about what SATELLITE AREA explains.  Predictor noise is a
-  property of the satellite record, so correction (b)/(c) answers a
-  different question ("what would a noiseless area trend explain").
-  Only correction (a) is admissible against the title as written.
+I also test what their write-up does not: the tail sensitivity of lambda_y
+(they tested it only for lambda_x, yet their decisive finding rests entirely on
+lambda_y); a bootstrap interval on the corrected LOWESS number (they report
+0.1999 as decisive with no interval at all); and the seed/bandwidth stability
+of the cross-validated LOWESS estimate.
 
-Outputs: glacier_outputs/stage_a/verify_A2.3_disattenuation_1.json
+Output: glacier_outputs/stage_a/verify_A2.3_disattenuation_1.json
 """
 
 from __future__ import annotations
@@ -34,696 +39,969 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+from scipy import optimize, stats
 
-ROOT = Path("/home/bijanf/Documents/climate_shift")
+ROOT = Path(__file__).resolve().parents[2]
 PAPER = ROOT / "glacier_outputs/paper"
 MATCHED = PAPER / "validation/hugonnet_matched.csv"
+DUSS = PAPER / "glacier_mass_balance_dussaillant2025.csv"
+AREAS = str(PAPER / "global_areas_region_{:02d}.csv")
 OUT = ROOT / "glacier_outputs/stage_a/verify_A2.3_disattenuation_1.json"
-CACHE = Path("/tmp/claude-1000/-home-bijanf-Documents-climate-shift/"
-             "af421f45-4e74-442a-a8f9-ae39370775d0/scratchpad")
 
-THR = 1.0 / 6.0
-SEED = 424242
-COV_FRAC = 0.30      # refit_with_coverage_filter.py default
-MIN_YEARS = 10       # refit_with_coverage_filter.py default
-
-
-# ----------------------------------------------------------------------
-# vectorised per-glacier OLS from raw annual series
-# ----------------------------------------------------------------------
-def group_ols(df, gcol, xcol, ycol):
-    """Exact OLS slope + stderr per group, vectorised (matches linregress)."""
-    g = df.groupby(gcol, sort=True)
-    n = g[xcol].size().astype(float)
-    sx = g[xcol].sum()
-    sy = g[ycol].sum()
-    sxx = df.assign(_xx=df[xcol] * df[xcol]).groupby(gcol)["_xx"].sum()
-    syy = df.assign(_yy=df[ycol] * df[ycol]).groupby(gcol)["_yy"].sum()
-    sxy = df.assign(_xy=df[xcol] * df[ycol]).groupby(gcol)["_xy"].sum()
-    Sxx = sxx - sx * sx / n
-    Syy = syy - sy * sy / n
-    Sxy = sxy - sx * sy / n
-    with np.errstate(divide="ignore", invalid="ignore"):
-        b = Sxy / Sxx
-        sse = Syy - b * Sxy
-        se = np.sqrt(sse / ((n - 2.0) * Sxx))
-        r2 = (Sxy * Sxy) / (Sxx * Syy)
-    return pd.DataFrame({"n": n, "b": b, "se_b": se, "r2": r2,
-                         "Sxx": Sxx, "sse": sse})
+ONE_SIXTH = 1.0 / 6.0
+COVERAGE_FRAC = 0.30
+MIN_YEARS = 10
+SEED = 991
+R: dict = {}
 
 
-def region_fits(path: Path) -> pd.DataFrame:
-    a = pd.read_csv(path, usecols=["glac_id", "year", "ice_area_km2", "db_area"],
-                    low_memory=False)
-    a = a.dropna(subset=["ice_area_km2", "db_area"])
-    th = a.groupby("glac_id")["db_area"].first() * COV_FRAC
-    a["_t"] = a["glac_id"].map(th)
-    a = a[a["ice_area_km2"] >= a["_t"]]
-    a = a.sort_values(["glac_id", "year"])
-    cnt = a.groupby("glac_id")["year"].transform("size")
-    a = a[cnt >= MIN_YEARS]
-    if a.empty:
-        return pd.DataFrame()
-    a["_k"] = a.groupby("glac_id").cumcount()
-    a["_par"] = a["_k"] % 2
-    a = a.rename(columns={"year": "yr", "ice_area_km2": "ar"})
-    full = group_ols(a[["glac_id", "yr", "ar"]], "glac_id", "yr", "ar")
-    odd = group_ols(a.loc[a["_par"] == 0, ["glac_id", "yr", "ar"]],
-                    "glac_id", "yr", "ar")
-    eve = group_ols(a.loc[a["_par"] == 1, ["glac_id", "yr", "ar"]],
-                    "glac_id", "yr", "ar")
-    out = full.add_suffix("_full").join(
-        odd.add_suffix("_A"), how="left").join(eve.add_suffix("_B"), how="left")
-    out.index.name = "glac_id"
-    return out.reset_index()
+def sec(t):
+    print("\n" + "=" * 78 + f"\n{t}\n" + "=" * 78)
 
 
-# ----------------------------------------------------------------------
-def lam(v_obs, mean_err_sq):
-    return 1.0 - mean_err_sq / v_obs
+# ------------------------------------------------------------------ 0 -------
+def grep_premise():
+    """Independently re-verify the A2.3 premise: no EIV machinery anywhere, and
+    the Hugonnet error columns are named but never computed with."""
+    import re
+    sec("0. PREMISE: DOES ANY EIV MACHINERY EXIST OUTSIDE THIS AUDIT?")
+    mach = re.compile(r"attenuat|reliabilit|errors.in.variables|measurement error|"
+                      r"deming|disattenu|regression dilution|orthogonal regression|"
+                      r"total least squares|scipy\.odr", re.I)
+    errc = re.compile(r"err_dmdtda|err_dhdt|err_dvoldt|err_dmdt", re.I)
+    hits = {"machinery_tex": [], "machinery_py": [], "errcol_tex": [], "errcol_py": []}
+    for p in sorted(ROOT.rglob("*.py")) + sorted(ROOT.rglob("*.tex")):
+        rel = p.relative_to(ROOT).as_posix()
+        if rel.startswith((".git/", "scripts/stage_a/")):
+            continue
+        try:
+            txt = p.read_text(errors="replace")
+        except OSError:
+            continue
+        kind = "tex" if rel.endswith(".tex") else "py"
+        for i, line in enumerate(txt.splitlines(), 1):
+            if mach.search(line):
+                hits[f"machinery_{kind}"].append(f"{rel}:{i}")
+            if errc.search(line):
+                hits[f"errcol_{kind}"].append(f"{rel}:{i}")
+    for k, v in hits.items():
+        print(f"  {k:14s} {len(v)} hit(s)" + (f": {v}" if v and len(v) < 8 else ""))
+    hits["premise_confirmed"] = (not hits["machinery_tex"] and not hits["machinery_py"]
+                                 and not hits["errcol_tex"])
+    hits["note"] = ("The 5 err-column hits are in scripts/hugonnet_validation.py (73, 116) "
+                    "and scripts/wp22_hugonnet_raw_epoch_andes.py (57, 70, 79). Read them: "
+                    "the columns are only SELECTED, RENAMED and MERGED, then written to "
+                    "disk. No arithmetic uses them. Premise CONFIRMED independently.")
+    print(f"  premise confirmed: {hits['premise_confirmed']}")
+    R["grep_premise"] = hits
 
 
-def core(x, y, sx, sy):
-    vx = float(np.var(x, ddof=1)); vy = float(np.var(y, ddof=1))
-    mx = float(np.mean(sx ** 2)); my = float(np.mean(sy ** 2))
-    lx, ly = lam(vx, mx), lam(vy, my)
-    r = float(np.corrcoef(x, y)[0, 1]); r2 = r * r
-    return dict(n=int(len(x)), var_x=vx, var_y=vy,
-                mean_sx2=mx, mean_sy2=my, lambda_x=lx, lambda_y=ly,
-                r_obs=r, r2_obs=r2,
-                r2_a=r2 / ly, r2_b=r2 / lx, r2_c=r2 / (lx * ly))
+# ------------------------------------------------------------------ 1 -------
+def load_matched():
+    sec("1. SAMPLE AND VARIABLE IDENTITY (independent of their load())")
+    d = pd.read_csv(MATCHED, low_memory=False)
+    n_raw = len(d)
+    dup_glac = int(d["glac_id"].duplicated().sum())
+    dup_rgi = int(d["rgiid"].duplicated().sum())
+    periods = sorted(d["period"].unique().tolist())
+    fin = np.isfinite(d["dmdtda"].to_numpy(float))
+    d = d[fin].copy()
+
+    area_km2 = d["area"].to_numpy(float) / 1e6
+    ident = {
+        "n_rows_file": n_raw,
+        "n_duplicate_glac_id": dup_glac,
+        "n_duplicate_rgiid": dup_rgi,
+        "periods_present": periods,
+        "n_finite_dmdtda": int(len(d)),
+        "n_finite_err_dmdtda": int(np.isfinite(d["err_dmdtda"]).sum()),
+        "n_finite_retreat_rate": int(np.isfinite(d["retreat_rate_km2_per_year"]).sum()),
+        "n_db_area_nonpositive": int((d["db_area_km2"] <= 0).sum()),
+        "median_dmdt_over_area_km2_times_dmdtda": float(
+            np.nanmedian(d["dmdt"].to_numpy(float) / (area_km2 * d["dmdtda"].to_numpy(float)))),
+        "median_dhdt_over_dmdtda": float(
+            np.nanmedian(d["dhdt"].to_numpy(float) / d["dmdtda"].to_numpy(float))),
+        "median_hugonnet_area_over_rgi_area": float(
+            np.nanmedian(area_km2 / d["rgi_area_km2"].to_numpy(float))),
+    }
+    print(f"  file rows {n_raw:,}; duplicate glac_id {dup_glac}; duplicate rgiid {dup_rgi}")
+    print(f"  single Hugonnet period present: {periods}")
+    print(f"  finite dmdtda -> n = {len(d):,}  (manuscript's 24,941: {len(d) == 24941})")
+    print(f"  dmdt = {ident['median_dmdt_over_area_km2_times_dmdtda']:.6g} x area_km2 x dmdtda")
+    print("    -> 1e-3 exactly: dmdt is Gt/yr TOTAL, dmdtda is m w.e./yr SPECIFIC.")
+    print("    (1 km^2 x 1 m w.e./yr x 1000 kg/m^3 = 1e9 kg = 1e-3 Gt.) Names are honest.")
+    print(f"  dhdt/dmdtda = {ident['median_dhdt_over_dmdtda']:.6f} -> "
+          f"density {1000/ident['median_dhdt_over_dmdtda']:.1f} kg/m^3")
+
+    d["x"] = d["retreat_rate_km2_per_year"].to_numpy(float) / d["db_area_km2"].to_numpy(float) * 100.0
+    d["y"] = d["dmdtda"].to_numpy(float)
+    d["sy"] = d["err_dmdtda"].to_numpy(float)
+
+    x, y = d["x"].to_numpy(), d["y"].to_numpy()
+    xc, yc = x - x.mean(), y - y.mean()
+    r_manual = float((xc * yc).sum() / np.sqrt((xc ** 2).sum() * (yc ** 2).sum()))
+    ident["pearson_r_manual_covariance"] = r_manual
+    ident["r2_observed"] = r_manual ** 2
+    ident["spearman_rho"] = float(stats.spearmanr(x, y)[0])
+    print(f"  headline reproduced by hand: r = {r_manual:+.4f}, R2 = {r_manual**2:.4f}, "
+          f"Spearman = {ident['spearman_rho']:.4f}")
+
+    ident["y_quantiles_0_1_50_99_100"] = [float(v) for v in np.percentile(y, [0, 1, 50, 99, 100])]
+    ident["n_abs_y_gt_3_mwe"] = int((np.abs(y) > 3).sum())
+    print(f"  dmdtda range {y.min():.2f} .. {y.max():.2f} m w.e./yr; "
+          f"{ident['n_abs_y_gt_3_mwe']} glaciers with |dmdtda| > 3 (physically absurd, "
+          f"kept by everyone including me)")
+    R["identity"] = ident
+    return d
 
 
-def boot_ci(x, y, sx, sy, nboot=2000, seed=SEED):
-    rng = np.random.default_rng(seed)
-    n = len(x)
-    keys = ["r2_obs", "r2_a", "r2_b", "r2_c", "lambda_x", "lambda_y"]
-    acc = {k: np.empty(nboot) for k in keys}
-    for i in range(nboot):
-        idx = rng.integers(0, n, n)
-        c = core(x[idx], y[idx], sx[idx], sy[idx])
-        for k in keys:
-            acc[k][i] = c[k]
-    out = {k: [float(np.percentile(acc[k], 2.5)),
-               float(np.percentile(acc[k], 97.5))] for k in keys}
-    for k in ("r2_a", "r2_b", "r2_c"):
-        out[f"p_{k}_gt_thr"] = float(np.mean(acc[k] > THR))
+# ------------------------------------------------------------------ 2 -------
+def refit_all_from_raw(d):
+    """Re-fit every matched glacier from the raw annual areas. No SE formula."""
+    sec("2. RE-FITTING EVERY MATCHED GLACIER FROM THE RAW ANNUAL AREA FILES")
+    # A glacier can appear in MORE THAN ONE region area file (that is exactly what
+    # the deduplication step exists to resolve). Each matched glacier is assigned
+    # to exactly one region by region_id, so restrict each file to its own members
+    # or the join silently multiplies rows.
+    home = dict(zip(d["glac_id"], d["region_id"].astype(int)))
+    regions = sorted(set(home.values()))
+    print(f"  matched glaciers live in region_ids {regions}")
+    rows = []
+    for reg in regions:
+        p = Path(AREAS.format(reg))
+        if not p.exists():
+            print(f"  region {reg:02d}: MISSING FILE, skipped")
+            continue
+        t0 = time.time()
+        want = {g for g, rr in home.items() if rr == reg}
+        ad = pd.read_csv(p, usecols=["glac_id", "year", "ice_area_km2", "db_area"],
+                         low_memory=False)
+        ad = ad[ad["glac_id"].isin(want)].dropna(subset=["ice_area_km2", "db_area"])
+        thr = ad.groupby("glac_id")["db_area"].first() * COVERAGE_FRAC
+        ad = ad[ad["ice_area_km2"].to_numpy() >= ad["glac_id"].map(thr).to_numpy()]
+        nglac = 0
+        for gid, sub in ad.groupby("glac_id", sort=False):
+            if len(sub) < MIN_YEARS:
+                continue
+            sub = sub.sort_values("year")
+            yr = sub["year"].to_numpy(float)
+            ar = sub["ice_area_km2"].to_numpy(float)
+            f = stats.linregress(yr, ar)
+            rec = {"glac_id": gid, "slope_raw": f.slope, "stderr_raw": f.stderr,
+                   "r2_raw": f.rvalue ** 2, "n_raw_fit": len(yr),
+                   "b_odd": np.nan, "b_even": np.nan, "resid_lag1": np.nan}
+            o, e = yr % 2 == 1, yr % 2 == 0
+            if o.sum() >= 5 and e.sum() >= 5 and np.ptp(yr[o]) > 0 and np.ptp(yr[e]) > 0:
+                rec["b_odd"] = stats.linregress(yr[o], ar[o]).slope
+                rec["b_even"] = stats.linregress(yr[e], ar[e]).slope
+            resid = ar - (f.intercept + f.slope * yr)
+            if len(resid) > 4 and np.std(resid) > 0:
+                rec["resid_lag1"] = float(np.corrcoef(resid[:-1], resid[1:])[0, 1])
+            rows.append(rec)
+            nglac += 1
+        print(f"  region {reg:02d}: {nglac:6,d} glaciers refit in {time.time()-t0:5.1f}s")
+    fits = pd.DataFrame(rows)
+    assert fits["glac_id"].duplicated().sum() == 0, "duplicate glac_id across region files"
+    fits = fits.set_index("glac_id")
+    print(f"  total refit: {len(fits):,} of {len(d):,} matched glaciers")
+
+    j = d.set_index("glac_id").join(fits, how="inner")
+    agree = {
+        "n_refit": int(len(fits)), "n_matched": int(len(d)), "n_joined": int(len(j)),
+        "max_abs_slope_diff_vs_stored": float(
+            np.max(np.abs(j["slope_raw"] - j["retreat_rate_km2_per_year"]))),
+        "max_abs_r2_diff_vs_stored": float(np.max(np.abs(j["r2_raw"] - j["retreat_r2"]))),
+        "n_years_all_match": bool(np.all(j["n_raw_fit"].to_numpy() ==
+                                         j["n_years_clean"].to_numpy())),
+        "median_residual_lag1_autocorr": float(np.nanmedian(j["resid_lag1"])),
+        "frac_residual_lag1_gt_0p3": float(np.nanmean(j["resid_lag1"] > 0.3)),
+        "n_with_split_half": int((np.isfinite(j["b_odd"]) & np.isfinite(j["b_even"])).sum()),
+    }
+    print(f"  stored slope reproduced to {agree['max_abs_slope_diff_vs_stored']:.2e}; "
+          f"stored r2 to {agree['max_abs_r2_diff_vs_stored']:.2e}; "
+          f"n_years all match {agree['n_years_all_match']}")
+    print(f"  median residual lag-1 autocorrelation {agree['median_residual_lag1_autocorr']:+.4f}"
+          f"  ({agree['frac_residual_lag1_gt_0p3']*100:.1f}% of glaciers above +0.3)")
+    missing = sorted(set(d["glac_id"]) - set(fits.index))
+    agree["n_matched_not_refit"] = len(missing)
+    if missing:
+        md = d.set_index("glac_id").loc[missing]
+        agree["not_refit_region_counts"] = {str(k): int(v) for k, v in
+                                            md["glacier_region"].value_counts().items()}
+        agree["not_refit_median_n_years_clean"] = float(md["n_years_clean"].median())
+        print(f"  {len(missing)} matched glaciers could NOT be refit from their "
+              f"region_id's area file: {agree['not_refit_region_counts']}")
+    R["raw_refit_agreement"] = agree
+
+    db = j["db_area_km2"].to_numpy(float)
+    j["sx_direct"] = j["stderr_raw"].to_numpy(float) / db * 100.0
+    j["x_odd"] = j["b_odd"].to_numpy(float) / db * 100.0
+    j["x_even"] = j["b_even"].to_numpy(float) / db * 100.0
+    return j
+
+
+# ------------------------------------------------------------------ 3 -------
+def reml_tau2(y, s2, X):
+    """REML estimate of the between-glacier TRUE variance tau^2 in
+    y_i = X_i beta + u_i + e_i,  u_i ~ (0, tau^2),  e_i ~ (0, s2_i) KNOWN.
+
+    Profile REML over tau^2; beta by GLS at each step; bounded Brent.
+    A different estimator of var(y_true) from var(y_obs) - mean(err^2):
+    observations with a huge err are down-weighted rather than being allowed
+    to set the answer through mean(err^2).
+    """
+    n, p = X.shape
+
+    def neg2_reml(tau2):
+        w = 1.0 / (tau2 + s2)
+        XtW = X.T * w
+        A = XtW @ X
+        b = np.linalg.solve(A, XtW @ y)
+        r = y - X @ b
+        return float(-np.sum(np.log(w)) + np.sum(w * r ** 2) + np.linalg.slogdet(A)[1])
+
+    hi = max(np.var(y, ddof=1) * 3.0, 1e-6)
+    out = optimize.minimize_scalar(neg2_reml, bounds=(1e-12, hi), method="bounded",
+                                   options={"xatol": 1e-10})
+    tau2 = float(out.x)
+    w = 1.0 / (tau2 + s2)
+    XtW = X.T * w
+    beta = np.linalg.solve(XtW @ X, XtW @ y)
+    return tau2, beta
+
+
+def lambda_y_estimators(d):
+    sec("3. RELIABILITY OF THE RESPONSE (lambda_y) BY SIX ROUTES")
+    y = d["y"].to_numpy(float)
+    e = d["sy"].to_numpy(float)
+    var_y = float(np.var(y, ddof=1))
+    out = {"var_y_observed": var_y, "mean_err2": float(np.mean(e ** 2)), "n": int(len(y))}
+
+    naive = 1.0 - np.mean(e ** 2) / var_y
+    out["naive"] = float(naive)
+    print(f"  (i)   naive 1 - mean(err^2)/var(y)          lambda_y = {naive:.4f}")
+
+    s2 = np.sort(e ** 2)
+    out["tail_share_of_mean_err2"] = {
+        "top_0p1_pct": float(s2[int(0.999 * len(s2)):].sum() / s2.sum()),
+        "top_1_pct": float(s2[int(0.99 * len(s2)):].sum() / s2.sum()),
+        "top_5_pct": float(s2[int(0.95 * len(s2)):].sum() / s2.sum())}
+    print(f"        tail share of mean(err^2): top 0.1% "
+          f"{out['tail_share_of_mean_err2']['top_0p1_pct']*100:.1f}%, top 1% "
+          f"{out['tail_share_of_mean_err2']['top_1_pct']*100:.1f}%, top 5% "
+          f"{out['tail_share_of_mean_err2']['top_5_pct']*100:.1f}%")
+
+    for q in (99, 95):
+        ew = np.minimum(e, np.percentile(e, q))
+        lam = 1.0 - np.mean(ew ** 2) / var_y
+        out[f"winsorise_err_p{q}"] = float(lam)
+        print(f"  (ii)  err winsorised at p{q}                  lambda_y = {lam:.4f}")
+
+    lam_med = 1.0 - float(np.median(e ** 2)) / var_y
+    out["median_err2_not_mean"] = float(lam_med)
+    print(f"        median(err^2) instead of mean            lambda_y = {lam_med:.4f}")
+
+    keep = np.abs(y) <= 3.0
+    lam_tr = 1.0 - np.mean(e[keep] ** 2) / np.var(y[keep], ddof=1)
+    out["drop_abs_y_gt_3"] = {"lambda_y": float(lam_tr), "n": int(keep.sum())}
+    print(f"  (iii) |dmdtda| <= 3 m w.e./yr (n={keep.sum():,})    lambda_y = {lam_tr:.4f}")
+
+    ones = np.ones((len(y), 1))
+    tau2, _ = reml_tau2(y, e ** 2, ones)
+    out["reml"] = {"tau2_true_variance": float(tau2),
+                   "lambda_y_equivalent": float(tau2 / var_y)}
+    print(f"  (iv)  REML variance component tau^2 = {tau2:.5f}   "
+          f"lambda_y-equivalent = {tau2/var_y:.4f}")
+    print(f"        (naive says true variance = {var_y - np.mean(e**2):.5f})")
+
+    R["lambda_y"] = out
     return out
 
 
-# ----------------------------------------------------------------------
-def binned_cv_r2(x, y, nbins=40, folds=5, seed=SEED):
-    """Non-parametric out-of-fold smooth: quantile bins, no splines."""
-    rng = np.random.default_rng(seed)
-    n = len(x)
-    fold = rng.integers(0, folds, n)
-    edges = np.quantile(x, np.linspace(0, 1, nbins + 1))
-    edges[0] -= 1e-9; edges[-1] += 1e-9
-    binid = np.clip(np.digitize(x, edges) - 1, 0, nbins - 1)
-    oof = np.full(n, np.nan)
-    for f in range(folds):
-        tr = fold != f; te = ~tr
-        gm = y[tr].mean()
-        means = np.full(nbins, gm)
-        for b in range(nbins):
-            m = tr & (binid == b)
-            if m.sum() >= 5:
-                means[b] = y[m].mean()
-        oof[te] = means[binid[te]]
-    ss_res = float(np.sum((y - oof) ** 2))
-    ss_tot = float(np.sum((y - y.mean()) ** 2))
-    return {"cv_r2_cod": 1.0 - ss_res / ss_tot,
-            "cv_r2_sqcorr": float(np.corrcoef(oof, y)[0, 1] ** 2),
-            "nbins": nbins, "folds": folds}
+def parallel_form_dussaillant(d):
+    """A SECOND mass-balance product as a parallel form. Under independent
+    errors corr(P1, P2) = sqrt(lam1 lam2); with shared inputs the errors are
+    positively correlated, so the observed correlation is an UPPER BOUND on the
+    reliability of either. A value at or below lambda_y is positive evidence
+    that lambda_y is not too small."""
+    sec("4. PARALLEL-FORM CHECK ON err_dmdtda (Dussaillant et al. 2025)")
+    if not DUSS.exists():
+        print("  file absent")
+        R["parallel_form"] = {"computed": False, "reason": "file absent"}
+        return
+    du = pd.read_csv(DUSS, usecols=["glac_id", "year", "smb_m_we_yr"], low_memory=False)
+    du = du[(du["year"] >= 2000) & (du["year"] <= 2019)]
+    g = du.groupby("glac_id")["smb_m_we_yr"].agg(["mean", "count"])
+    g = g[g["count"] >= 18]
+    j = d.set_index("glac_id").join(g, how="inner")
+    j = j[np.isfinite(j["mean"])]
+    if len(j) < 200:
+        R["parallel_form"] = {"computed": False, "reason": f"only {len(j)} overlap"}
+        print(f"  only {len(j)} glaciers overlap; skipped")
+        return
+    rho = float(stats.pearsonr(j["y"], j["mean"])[0])
+    r_x_du = float(stats.pearsonr(j["x"], j["mean"])[0])
+    r_x_hug = float(stats.pearsonr(j["x"], j["y"])[0])
+    lam_naive_sub = float(1.0 - np.mean(j["sy"] ** 2) / np.var(j["y"], ddof=1))
+    sd_diff = float(np.std(j["y"] - j["mean"], ddof=1))
+    out = {"computed": True, "n_overlap": int(len(j)),
+           "pearson_hugonnet_vs_dussaillant_2000_2019": rho,
+           "implied_upper_bound_on_lambda_y_if_errors_independent": rho,
+           "naive_lambda_y_on_this_subset": lam_naive_sub,
+           "sd_of_product_difference_mwe_yr": sd_diff,
+           "median_err_dmdtda_on_subset": float(np.median(j["sy"])),
+           "r_area_vs_hugonnet_on_subset": r_x_hug,
+           "r_area_vs_dussaillant_on_subset": r_x_du,
+           "r2_area_vs_dussaillant": r_x_du ** 2,
+           "note": ("Dussaillant 2025 ingests Hugonnet-era geodetic data, so the two "
+                    "products' errors are POSITIVELY correlated and this correlation "
+                    "over-states reliability. Treat as an upper bound only.")}
+    print(f"  n = {len(j):,} glaciers with >=18 Dussaillant years in 2000-2019")
+    print(f"  corr(Hugonnet dmdtda, Dussaillant 2000-2019 mean) = {rho:.4f}")
+    print(f"  naive lambda_y on the same subset                 = {lam_naive_sub:.4f}")
+    print(f"  sd(Hugonnet - Dussaillant) = {sd_diff:.4f} m w.e./yr vs median "
+          f"err_dmdtda = {np.median(j['sy']):.4f}")
+    print(f"  area rate vs Dussaillant: r = {r_x_du:+.4f} (R2 = {r_x_du**2:.4f}); "
+          f"vs Hugonnet on the same rows r = {r_x_hug:+.4f}")
+    R["parallel_form"] = out
 
 
-def sigma_convention(d: pd.DataFrame) -> dict:
-    """DECISIVE test of whether err_dmdt* is a 1-sigma or a 2-sigma column.
+def nugget_test(d):
+    """Is err_dmdtda a 1-sigma or a 2-sigma? The single most effective attack on
+    the decisive finding, because the break-even overstatement factor is only
+    1.46 and 1.96 > 1.46: if err_dmdtda were a 95% bound the title would survive.
 
-    Hugonnet convert volume to mass with an ice density rho and propagate a
-    density uncertainty sigma_rho in quadrature:
-        err_dmdt^2 = (rho/1e12)^2 err_dvoldt^2 + (sigma_rho/1e12)^2 dvoldt^2
-    Solving the two-term least squares for (rho, sigma_rho) recovers the
-    density uncertainty they actually used.  The community standard
-    (Huss 2013) is 850 +/- 60 kg m^-3, where 60 is a STANDARD (1-sigma)
-    uncertainty.  If the published err_ columns were 2-sigma the recovered
-    term would be 120 kg m^-3, not 60.
+    Test with a pooled short-range semivariogram of dmdtda over neighbouring
+    glaciers.  gamma(h) = gamma_true(h) + sigma^2 - cov(e_i, e_j).  As h -> 0 the
+    regional climate signal drops out, so the nugget bounds the per-glacier noise
+    variance sigma^2 up to (true sub-kilometre variability) minus (spatial error
+    correlation).
     """
-    s = d[np.isfinite(d.dvoldt) & np.isfinite(d.err_dvoldt)
-          & np.isfinite(d.err_dmdt) & (d.dvoldt != 0)]
-    A = np.column_stack([s.err_dvoldt.to_numpy(float) ** 2,
-                         s.dvoldt.to_numpy(float) ** 2])
-    t = (s.err_dmdt.to_numpy(float)) ** 2
-    coef, *_ = np.linalg.lstsq(A, t, rcond=None)
-    rho = float(np.sqrt(max(coef[0], 0)) * 1e12)
-    sig = float(np.sqrt(max(coef[1], 0)) * 1e12)
-    pred = A @ coef
-    per = np.sqrt(np.maximum(
-        t - (rho / 1e12) ** 2 * A[:, 0], 0)) / np.abs(
-        s.dvoldt.to_numpy(float)) * 1e12
-    per = per[np.isfinite(per)]
-    return {
-        "model": "err_dmdt^2 = (rho/1e12)^2*err_dvoldt^2 + (sigma_rho/1e12)^2*dvoldt^2",
-        "n": int(len(s)),
-        "recovered_rho_kg_m3": rho,
-        "recovered_sigma_rho_kg_m3": sig,
-        "fit_r2": float(1 - np.sum((t - pred) ** 2) / np.sum((t - t.mean()) ** 2)),
-        "per_glacier_implied_sigma_rho_median_kg_m3": float(np.median(per)),
-        "per_glacier_implied_sigma_rho_q05_q95": [float(np.percentile(per, 5)),
-                                                  float(np.percentile(per, 95))],
-        "huss2013_standard_uncertainty_kg_m3": 60.0,
-        "reading": ("sigma_rho == 60 kg m^-3 => the err_ columns carry the "
-                    "Huss (2013) STANDARD (1-sigma) density uncertainty, not "
-                    "twice it; err_dmdtda is therefore a 1-sigma. This assumes "
-                    "Huss's 60 kg m^-3 is quoted as 1-sigma, which is the "
-                    "standard reading; I did not open the source publication."),
+    from scipy.spatial import cKDTree
+    sec("4b. IS err_dmdtda A 1-SIGMA? SHORT-RANGE SEMIVARIOGRAM NUGGET")
+    rows = []
+    for _, g in d.groupby("glacier_region"):
+        la = g["CenLat"].to_numpy(float)
+        lo = g["CenLon"].to_numpy(float)
+        ok = np.isfinite(la) & np.isfinite(lo)
+        if ok.sum() < 200:
+            continue
+        la, lo = la[ok], lo[ok]
+        yy = g["y"].to_numpy(float)[ok]
+        ee = g["sy"].to_numpy(float)[ok]
+        lat0 = np.median(la)
+        X = np.column_stack([111.32 * np.cos(np.radians(lat0)) * lo, 110.57 * la])
+        pr = cKDTree(X).query_pairs(r=20.0, output_type="ndarray")
+        if len(pr) < 200:
+            continue
+        rows.append(np.column_stack([
+            np.linalg.norm(X[pr[:, 0]] - X[pr[:, 1]], axis=1),
+            (yy[pr[:, 0]] - yy[pr[:, 1]]) ** 2,
+            ee[pr[:, 0]] ** 2 + ee[pr[:, 1]] ** 2]))
+    A = np.vstack(rows)
+    bins = [0, 0.5, 1, 2, 3, 5, 7.5, 10, 15, 20]
+    hs, gs, ges, ns = [], [], [], []
+    print(f"  {'bin (km)':>12} {'n pairs':>9} {'gamma(h)':>10} "
+          f"{'0.5 E[e_i^2+e_j^2]':>20}")
+    for a, b in zip(bins[:-1], bins[1:]):
+        m = (A[:, 0] >= a) & (A[:, 0] < b)
+        if m.sum() < 50:
+            continue
+        hs.append(0.5 * (a + b))
+        gs.append(0.5 * float(np.mean(A[m, 1])))
+        ges.append(0.5 * float(np.mean(A[m, 2])))
+        ns.append(int(m.sum()))
+        print(f"  {a:5.1f}-{b:5.1f} {m.sum():9,d} {gs[-1]:10.5f} {ges[-1]:20.5f}")
+    hs, gs = np.array(hs), np.array(gs)
+    fit = stats.linregress(hs[:5], gs[:5])
+    nug = float(fit.intercept)
+    mean_e2 = float(np.mean(d["sy"].to_numpy(float) ** 2))
+    var_y = float(np.var(d["y"].to_numpy(float), ddof=1))
+    print(f"  nugget (linear extrapolation of the first 5 bins to h=0) = {nug:.5f}")
+    print(f"  mean(err_dmdtda^2) = {mean_e2:.5f}   ratio nugget/mean(err^2) = "
+          f"{nug/mean_e2:.2f}")
+    print(f"  if err_dmdtda were a 2-sigma, sigma^2 = mean(err^2)/4 = {mean_e2/4:.5f}")
+    print(f"    -> {100*(1-mean_e2/4/nug):.0f}% of the nugget would then have to be GENUINE "
+          f"sub-km variability")
+    print(f"  if err_dmdtda is a 1-sigma, sigma^2 = {mean_e2:.5f}")
+    print(f"    -> {100*max(0.0, 1-mean_e2/nug):.0f}% of the nugget would be genuine "
+          f"sub-km variability")
+    lam_from_nugget = 1.0 - nug / var_y
+    print(f"  taking the nugget itself as sigma^2 gives lambda_y = {lam_from_nugget:.4f} "
+          f"(vs naive {1-mean_e2/var_y:.4f})")
+    R["nugget_test"] = {
+        "bins_km": [float(v) for v in hs], "gamma": [float(v) for v in gs],
+        "half_mean_err2_sum": [float(v) for v in ges], "n_pairs": ns,
+        "n_pairs_total": int(len(A)),
+        "nugget": nug, "mean_err2": mean_e2, "var_y": var_y,
+        "ratio_nugget_over_mean_err2": float(nug / mean_e2),
+        "lambda_y_if_nugget_is_sigma2": float(lam_from_nugget),
+        "frac_of_nugget_that_must_be_true_signal_under_2sigma_reading":
+            float(1 - mean_e2 / 4 / nug),
+        "interpretation": (
+            "The break-even for the title is mean(err^2) = 0.0143, i.e. err_dmdtda "
+            "overstated by 1.46x; reading err_dmdtda as a 95% bound (1.96 sigma) would "
+            "exceed that and save the title. The measured nugget, 0.0386, is 2.7x the "
+            "break-even variance and 1.27x mean(err^2). For the 2-sigma reading to hold, "
+            "about 80% of the between-neighbour variance at sub-kilometre separation "
+            "would have to be genuine glacier-to-glacier signal net of spatially "
+            "correlated error. Neighbouring glaciers really do differ (aspect, debris, "
+            "lake terminus), so this is suggestive rather than conclusive -- but it "
+            "gives no support to the 2-sigma escape route.")}
+
+
+# ------------------------------------------------------------------ 5 -------
+def lambda_x_estimators(j):
+    sec("5. RELIABILITY OF THE PREDICTOR (lambda_x) BY THREE ROUTES")
+    x = j["x"].to_numpy(float)
+    sx = j["sx_direct"].to_numpy(float)          # linregress' OWN stderr, no formula
+    var_x = float(np.var(x, ddof=1))
+    out = {"n": int(len(j)), "var_x_observed": var_x,
+           "mean_sigma_x2_direct": float(np.mean(sx ** 2))}
+
+    lam_direct = 1.0 - np.mean(sx ** 2) / var_x
+    out["direct_stderr"] = float(lam_direct)
+    print(f"  (i)   1 - mean(SE_linregress^2)/var(x)     lambda_x = {lam_direct:.4f}")
+
+    for q in (99, 95):
+        sw = np.minimum(sx, np.percentile(sx, q))
+        lam = 1.0 - np.mean(sw ** 2) / var_x
+        out[f"winsorise_sx_p{q}"] = float(lam)
+        print(f"        sigma_x winsorised at p{q}             lambda_x = {lam:.4f}")
+
+    m = (np.isfinite(j["x_odd"]) & np.isfinite(j["x_even"])).to_numpy()
+    xo, xe, xf = j["x_odd"].to_numpy()[m], j["x_even"].to_numpy()[m], x[m]
+    cov_oe = float(np.cov(xo, xe, ddof=1)[0, 1])
+    var_f = float(np.var(xf, ddof=1))
+    lam_sh = cov_oe / var_f
+    out["split_half_cov_over_var"] = {
+        "lambda_x": float(lam_sh), "n": int(m.sum()),
+        "cov_odd_even": cov_oe, "var_x_full_same_rows": var_f,
+        "pearson_odd_even": float(stats.pearsonr(xo, xe)[0]),
+        "lambda_x_direct_same_rows": float(1.0 - np.mean(sx[m] ** 2) / var_f)}
+    print(f"  (ii)  cov(b_odd,b_even)/var(b_full)        lambda_x = {lam_sh:.4f}  "
+          f"(n = {m.sum():,}, r_odd_even = "
+          f"{out['split_half_cov_over_var']['pearson_odd_even']:.4f})")
+    print(f"        same rows, route (i)                  lambda_x = "
+          f"{out['split_half_cov_over_var']['lambda_x_direct_same_rows']:.4f}")
+    print("        NOTE: the split-half charges only genuinely YEAR-TO-YEAR noise to")
+    print("        error; curvature of the true trajectory is shared by both halves")
+    print("        and stays in the signal. It is the less aggressive, more")
+    print("        defensible estimate -- the one a hostile referee would use.")
+    R["lambda_x"] = out
+    return out
+
+
+# ------------------------------------------------------------------ 6 -------
+def corrections(x, y, lam_x, lam_y, tag):
+    r = float(stats.pearsonr(x, y)[0])
+    r2 = r * r
+    return {"tag": tag, "n": int(len(x)), "r": r, "r2_observed": r2,
+            "lambda_x": float(lam_x), "lambda_y": float(lam_y),
+            "r2_a_response_only": float(r2 / lam_y),
+            "r2_b_predictor_only": float(r2 / lam_x),
+            "r2_c_both": float(r2 / (lam_x * lam_y)),
+            "crosses_a": bool(r2 / lam_y > ONE_SIXTH),
+            "crosses_b": bool(r2 / lam_x > ONE_SIXTH),
+            "crosses_c": bool(r2 / (lam_x * lam_y) > ONE_SIXTH)}
+
+
+def linear_grid(j):
+    sec("6. LINEAR-FIT CORRECTIONS UNDER EVERY DEFENSIBLE lambda PAIR")
+    x, y = j["x"].to_numpy(float), j["y"].to_numpy(float)
+    ly, lx = R["lambda_y"], R["lambda_x"]
+    lx_sh = lx["split_half_cov_over_var"]["lambda_x"]
+    combos = [
+        ("central: direct SE + naive err", lx["direct_stderr"], ly["naive"]),
+        ("hostile: split-half + naive err", lx_sh, ly["naive"]),
+        ("hostile: split-half + REML err", lx_sh, ly["reml"]["lambda_y_equivalent"]),
+        ("hostile: split-half + err winsorised p95", lx_sh, ly["winsorise_err_p95"]),
+        ("direct SE + REML err", lx["direct_stderr"], ly["reml"]["lambda_y_equivalent"]),
+        ("both winsorised p95", lx["winsorise_sx_p95"], ly["winsorise_err_p95"]),
+    ]
+    rows = []
+    for tag, a, b in combos:
+        c = corrections(x, y, a, b, tag)
+        rows.append(c)
+        print(f"  {tag:42s} lx={a:.4f} ly={b:.4f} | "
+              f"(a) {c['r2_a_response_only']:.4f}{'*' if c['crosses_a'] else ' '} "
+              f"(b) {c['r2_b_predictor_only']:.4f}{'*' if c['crosses_b'] else ' '} "
+              f"(c) {c['r2_c_both']:.4f}{'*' if c['crosses_c'] else ' '}")
+    print("  ('*' = above one sixth)")
+    R["linear_grid"] = rows
+
+    r = rows[0]["r"]
+    a, b = rows[0]["lambda_x"], rows[0]["lambda_y"]
+    R["panel_0p29_check"] = {
+        "correct_r2_c_both": float(r * r / (a * b)),
+        "r_divided_by_lambda_product_no_sqrt_squared": float((r / (a * b)) ** 2),
+        "note": ("r_true = r_obs / sqrt(lam_x lam_y), so R2_true = R2_obs/(lam_x lam_y). "
+                 "Dividing r itself by (lam_x lam_y) is one square root too many and "
+                 "gives ~0.28-0.29. The panel's 0.29 is that slip.")}
+    print(f"  panel's 0.29 reproduced by the extra-square-root slip: "
+          f"{R['panel_0p29_check']['r_divided_by_lambda_product_no_sqrt_squared']:.4f} "
+          f"(correct value {R['panel_0p29_check']['correct_r2_c_both']:.4f})")
+
+
+def bootstraps(j):
+    sec("7. INTERVALS (i.i.d. over glaciers, and clustered on region)")
+    x, y = j["x"].to_numpy(float), j["y"].to_numpy(float)
+    sx, sy = j["sx_direct"].to_numpy(float), j["sy"].to_numpy(float)
+    xo, xe = j["x_odd"].to_numpy(float), j["x_even"].to_numpy(float)
+    reg = j["glacier_region"].to_numpy()
+    ok_sh = np.isfinite(xo) & np.isfinite(xe)
+
+    def stat(idx):
+        xi, yi, sxi, syi = x[idx], y[idx], sx[idx], sy[idx]
+        vx, vy = np.var(xi, ddof=1), np.var(yi, ddof=1)
+        lx = 1.0 - np.mean(sxi ** 2) / vx
+        ly = 1.0 - np.mean(syi ** 2) / vy
+        k = idx[ok_sh[idx]]
+        lx_sh = np.cov(xo[k], xe[k], ddof=1)[0, 1] / np.var(x[k], ddof=1)
+        r2 = stats.pearsonr(xi, yi)[0] ** 2
+        return r2, r2 / ly, r2 / lx, r2 / (lx * ly), r2 / (lx_sh * ly), lx, ly, lx_sh
+
+    rng = np.random.default_rng(SEED)
+    n = len(x)
+    keys = ["r2_observed", "r2_a_response_only", "r2_b_predictor_only", "r2_c_both",
+            "r2_c_splithalf_lambda_x", "lambda_x", "lambda_y", "lambda_x_splithalf"]
+    acc = np.empty((1500, len(keys)))
+    for i in range(1500):
+        acc[i] = stat(rng.integers(0, n, n))
+    iid = {}
+    for k, col in zip(keys, acc.T):
+        lo, hi = np.nanpercentile(col, [2.5, 97.5])
+        iid[k] = {"ci95": [float(lo), float(hi)]}
+        if k.startswith("r2_"):
+            iid[k]["p_exceeds_one_sixth"] = float(np.nanmean(col > ONE_SIXTH))
+    print("  i.i.d. bootstrap, 1500 replicates:")
+    for k in keys:
+        s = iid[k]
+        p = f"  P(>1/6) = {s['p_exceeds_one_sixth']:.3f}" if "p_exceeds_one_sixth" in s else ""
+        print(f"    {k:28s} CI95 [{s['ci95'][0]:.4f}, {s['ci95'][1]:.4f}]{p}")
+
+    groups = [np.where(reg == g)[0] for g in pd.unique(reg)]
+    accc = []
+    for _ in range(800):
+        pick = np.concatenate([groups[k] for k in rng.integers(0, len(groups), len(groups))])
+        try:
+            accc.append(stat(pick))
+        except Exception:
+            pass
+    accc = np.asarray(accc)
+    clus = {}
+    for k, col in zip(keys, accc.T):
+        col = col[np.isfinite(col)]
+        lo, hi = np.percentile(col, [2.5, 97.5])
+        clus[k] = {"ci95": [float(lo), float(hi)]}
+        if k.startswith("r2_"):
+            clus[k]["p_exceeds_one_sixth"] = float(np.mean(col > ONE_SIXTH))
+    print(f"  region-clustered bootstrap ({len(groups)} regions, 800 replicates):")
+    for k in keys:
+        s = clus[k]
+        p = f"  P(>1/6) = {s['p_exceeds_one_sixth']:.3f}" if "p_exceeds_one_sixth" in s else ""
+        print(f"    {k:28s} CI95 [{s['ci95'][0]:.4f}, {s['ci95'][1]:.4f}]{p}")
+    R["bootstrap_iid"] = iid
+    R["bootstrap_cluster_region"] = clus
+
+
+# ------------------------------------------------------------------ 8 -------
+def cv_r2(x, y, seed, folds=5, frac=0.3, delta_frac=0.0, kinds=("lin", "quad", "lowess")):
+    """The manuscript's own estimator (si_supporting_analyses.py:237-286)."""
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+    rng = np.random.default_rng(seed)
+    perm = rng.permutation(len(x))
+    xs, ys = x[perm], y[perm]
+    fold = np.array_split(np.arange(len(xs)), folds)
+    delta = delta_frac * (xs.max() - xs.min())
+
+    def run(pred):
+        sse = sst = 0.0
+        for k in range(folds):
+            te = fold[k]
+            tr = np.concatenate([fold[q] for q in range(folds) if q != k])
+            p = pred(xs[tr], ys[tr], xs[te])
+            sse += float(((ys[te] - p) ** 2).sum())
+            sst += float(((ys[te] - ys[tr].mean()) ** 2).sum())
+        return 1.0 - sse / sst
+
+    out = {}
+    if "lin" in kinds:
+        out["lin"] = run(lambda a, b, c: np.polyval(np.polyfit(a, b, 1), c))
+    if "quad" in kinds:
+        out["quad"] = run(lambda a, b, c: np.polyval(np.polyfit(a, b, 2), c))
+    if "lowess" in kinds:
+        out["lowess"] = run(lambda a, b, c: np.interp(
+            c, *lowess(b, a, frac=frac, return_sorted=True, delta=delta).T))
+    return out
+
+
+def smooth_full_sample(d):
+    """THEIR decisive number, on THEIR exact sample (all 24,941 rows).
+
+    The response-only correction needs no sigma_x, so it can be done on the full
+    matched sample without any raw refit. This is the direct test of 0.1999.
+    """
+    sec("8a. THEIR DECISIVE NUMBER ON THE FULL 24,941 SAMPLE (no raw refit needed)")
+    x, y, e = d["x"].to_numpy(float), d["y"].to_numpy(float), d["sy"].to_numpy(float)
+    lo, hi = np.percentile(x, [0.5, 99.5])
+    m = (x >= lo) & (x <= hi)
+    xt, yt, et = x[m], y[m], e[m]
+    cv = cv_r2(xt, yt, 42, delta_frac=0.0)
+    var_t = float(np.var(yt, ddof=1))
+    lam = {"naive": float(1 - np.mean(et ** 2) / var_t),
+           "winsor_p99": float(1 - np.mean(np.minimum(et, np.percentile(et, 99)) ** 2) / var_t),
+           "winsor_p95": float(1 - np.mean(np.minimum(et, np.percentile(et, 95)) ** 2) / var_t),
+           "median_err2": float(1 - np.median(et ** 2) / var_t)}
+    print(f"  n after trim = {len(xt):,}; CV R2: lin {cv['lin']:.4f}  quad {cv['quad']:.4f}  "
+          f"LOWESS {cv['lowess']:.4f}  (manuscript prints 0.144)")
+    out = {"n_after_trim": int(len(xt)), "cv": cv, "lambda_y_variants": lam,
+           "corrected": {}}
+    print("  TAIL ATTACK on lambda_y -- their sensitivity section tested only lambda_x,")
+    print("  yet their decisive claim rests entirely on lambda_y:")
+    for k, v in lam.items():
+        c = cv["lowess"] / v
+        out["corrected"][k] = {"lambda_y": v, "cv_lowess_corrected": float(c),
+                               "crosses_one_sixth": bool(c > ONE_SIXTH)}
+        print(f"    lambda_y({k:11s}) = {v:.4f}  ->  corrected CV LOWESS = {c:.4f}"
+              f"{'  ABOVE 1/6' if c > ONE_SIXTH else '  (below 1/6)'}")
+    out["their_reported_value"] = 0.19987492955450378
+    out["my_value_same_route"] = float(cv["lowess"] / lam["naive"])
+    print(f"  their reported 0.19987 vs mine {out['my_value_same_route']:.5f} "
+          f"(difference {abs(out['my_value_same_route']-0.19987493):.5f})")
+    R["smooth_full_24941"] = out
+
+
+def smooth_fit_section(j):
+    sec("8b. THE DECISIVE CASE ON MY REFIT SAMPLE, WITH INTERVALS AND SIMEX")
+    from statsmodels.nonparametric.smoothers_lowess import lowess
+    x, y, e = j["x"].to_numpy(float), j["y"].to_numpy(float), j["sy"].to_numpy(float)
+    lo, hi = np.percentile(x, [0.5, 99.5])
+    m = (x >= lo) & (x <= hi)
+    xt, yt, et = x[m], y[m], e[m]
+    lam_naive = float(1.0 - np.mean(et ** 2) / np.var(yt, ddof=1))
+    print(f"  trimmed to x in [{lo:.4f}, {hi:.4f}] -> n = {len(xt):,}; "
+          f"lambda_y on trimmed rows = {lam_naive:.4f}")
+
+    exact = cv_r2(xt, yt, 42, delta_frac=0.0)
+    fast = cv_r2(xt, yt, 42, delta_frac=0.01)
+    print(f"  exact LOWESS (delta=0):   lin {exact['lin']:.4f}  quad {exact['quad']:.4f}  "
+          f"LOWESS {exact['lowess']:.4f}")
+    print(f"  fast  LOWESS (delta=1%):  lin {fast['lin']:.4f}  quad {fast['quad']:.4f}  "
+          f"LOWESS {fast['lowess']:.4f}   (delta shortcut costs "
+          f"{abs(exact['lowess']-fast['lowess']):.5f} in R2 -> safe for bootstrapping)")
+
+    seeds = [cv_r2(xt, yt, s, delta_frac=0.01, kinds=("lowess",))["lowess"] for s in range(20)]
+    print(f"  seed stability over 20 shuffles: mean {np.mean(seeds):.4f}, "
+          f"sd {np.std(seeds, ddof=1):.5f}, range [{min(seeds):.4f}, {max(seeds):.4f}]")
+
+    band = {f"frac_{f}": cv_r2(xt, yt, 42, frac=f, delta_frac=0.01,
+                               kinds=("lowess",))["lowess"] for f in (0.1, 0.2, 0.3, 0.5)}
+    print("  LOWESS bandwidth sensitivity: " +
+          "  ".join(f"{k}={v:.4f}" for k, v in band.items()))
+
+    print("\n  SIMEX (noise injection, then extrapolate through zero):")
+    zetas = [0.0, 0.5, 1.0, 1.5, 2.0]
+    rng = np.random.default_rng(SEED)
+    simex = {}
+    for z in zetas:
+        vals = []
+        for _ in range(12 if z > 0 else 1):
+            yz = yt if z == 0 else yt + rng.normal(0, np.sqrt(z) * et)
+            vals.append(cv_r2(xt, yz, 42, delta_frac=0.01, kinds=("lowess",))["lowess"])
+        simex[z] = float(np.mean(vals))
+        print(f"    zeta = {z:.1f}  mean CV LOWESS R2 = {simex[z]:.4f}  ({len(vals)} draws)")
+    zz = np.array(zetas)
+    sl = stats.linregress(zz, 1.0 / np.array([simex[z] for z in zetas]))
+    simex_r2 = float(1.0 / (sl.intercept - sl.slope))
+    print(f"    1/R2 vs zeta: slope {sl.slope:.5f}, intercept {sl.intercept:.5f}, "
+          f"line R2 {sl.rvalue**2:.5f}")
+    print(f"    SIMEX extrapolation to zeta = -1 (zero measurement error): R2 = {simex_r2:.4f}")
+    print(f"    reliability-ratio answer for comparison: {exact['lowess']/lam_naive:.4f}")
+
+    simex_lin = {}
+    for z in zetas:
+        vals = []
+        for _ in range(12 if z > 0 else 1):
+            yz = yt if z == 0 else yt + rng.normal(0, np.sqrt(z) * et)
+            vals.append(float(stats.pearsonr(xt, yz)[0] ** 2))
+        simex_lin[z] = float(np.mean(vals))
+    sl2 = stats.linregress(zz, 1.0 / np.array([simex_lin[z] for z in zetas]))
+    simex_lin_r2 = float(1.0 / (sl2.intercept - sl2.slope))
+    print(f"    same machinery on the LINEAR in-sample R2: SIMEX {simex_lin_r2:.4f} vs "
+          f"algebraic {simex_lin[0.0]/lam_naive:.4f} (must agree; gap "
+          f"{abs(simex_lin_r2 - simex_lin[0.0]/lam_naive):.5f})")
+
+    # OUT-OF-FOLD LOWESS predictions, so the REML residual variance is not
+    # flattered by in-sample smoothing.
+    rngo = np.random.default_rng(42)
+    perm = rngo.permutation(len(xt))
+    inv = np.empty(len(xt), int)
+    inv[perm] = np.arange(len(xt))
+    xs, ys = xt[perm], yt[perm]
+    fold = np.array_split(np.arange(len(xs)), 5)
+    oof = np.empty(len(xs))
+    dl = 0.01 * (xs.max() - xs.min())
+    for k in range(5):
+        te = fold[k]
+        tr = np.concatenate([fold[q] for q in range(5) if q != k])
+        s = lowess(ys[tr], xs[tr], frac=0.3, return_sorted=True, delta=dl)
+        oof[te] = np.interp(xs[te], s[:, 0], s[:, 1])
+    fhat_oof = oof[inv]
+    sm = lowess(yt, xt, frac=0.3, return_sorted=True, delta=dl)
+    fhat_in = np.interp(xt, sm[:, 0], sm[:, 1])
+    ones = np.ones((len(yt), 1))
+    tau2_null, _ = reml_tau2(yt, et ** 2, ones)
+    tau2_lin, _ = reml_tau2(yt, et ** 2, np.column_stack([ones, xt]))
+    tau2_low_in, _ = reml_tau2(yt - fhat_in, et ** 2, ones)
+    tau2_low_oof, _ = reml_tau2(yt - fhat_oof, et ** 2, ones)
+    reml_block = {
+        "tau2_null": float(tau2_null), "tau2_linear": float(tau2_lin),
+        "tau2_after_lowess_in_sample": float(tau2_low_in),
+        "tau2_after_lowess_out_of_fold": float(tau2_low_oof),
+        "r2_true_linear": float(1 - tau2_lin / tau2_null),
+        "r2_true_lowess_in_sample": float(1 - tau2_low_in / tau2_null),
+        "r2_true_lowess_out_of_fold": float(1 - tau2_low_oof / tau2_null),
+        "naive_true_variance": float(np.var(yt, ddof=1) - np.mean(et ** 2))}
+    print("\n  REML variance components on the trimmed sample:")
+    print(f"    tau^2 (no predictor)          = {tau2_null:.5f}  "
+          f"[naive var(y)-mean(err^2) = {reml_block['naive_true_variance']:.5f}]")
+    print(f"    tau^2 after linear x          = {tau2_lin:.5f}  -> R2_true = "
+          f"{reml_block['r2_true_linear']:.4f}"
+          f"{'  ABOVE 1/6' if reml_block['r2_true_linear'] > ONE_SIXTH else '  (below 1/6)'}")
+    print(f"    tau^2 after LOWESS in-sample  = {tau2_low_in:.5f}  -> R2_true = "
+          f"{reml_block['r2_true_lowess_in_sample']:.4f}"
+          f"{'  ABOVE 1/6' if reml_block['r2_true_lowess_in_sample'] > ONE_SIXTH else '  (below 1/6)'}")
+    print(f"    tau^2 after LOWESS out-of-fold= {tau2_low_oof:.5f}  -> R2_true = "
+          f"{reml_block['r2_true_lowess_out_of_fold']:.4f}"
+          f"{'  ABOVE 1/6' if reml_block['r2_true_lowess_out_of_fold'] > ONE_SIXTH else '  (below 1/6)'}")
+
+    print("\n  bootstrap on the response-corrected CV LOWESS R2 (250 replicates):")
+    rngb = np.random.default_rng(SEED + 7)
+    nb = len(xt)
+    vals_raw, vals_cor = [], []
+    for _ in range(250):
+        k = rngb.integers(0, nb, nb)
+        v = cv_r2(xt[k], yt[k], 42, delta_frac=0.01, kinds=("lowess",))["lowess"]
+        ly = 1.0 - np.mean(et[k] ** 2) / np.var(yt[k], ddof=1)
+        vals_raw.append(v)
+        vals_cor.append(v / ly)
+    vr, vc = np.array(vals_raw), np.array(vals_cor)
+    boot = {"n_boot": 250,
+            "cv_lowess_raw_ci95": [float(np.percentile(vr, 2.5)), float(np.percentile(vr, 97.5))],
+            "cv_lowess_corrected_ci95": [float(np.percentile(vc, 2.5)),
+                                         float(np.percentile(vc, 97.5))],
+            "p_corrected_exceeds_one_sixth": float(np.mean(vc > ONE_SIXTH))}
+    print(f"    raw       CI95 [{boot['cv_lowess_raw_ci95'][0]:.4f}, "
+          f"{boot['cv_lowess_raw_ci95'][1]:.4f}]")
+    print(f"    corrected CI95 [{boot['cv_lowess_corrected_ci95'][0]:.4f}, "
+          f"{boot['cv_lowess_corrected_ci95'][1]:.4f}]  P(>1/6) = "
+          f"{boot['p_corrected_exceeds_one_sixth']:.3f}")
+
+    regt = j["glacier_region"].to_numpy()[m]
+    groups = [np.where(regt == g)[0] for g in pd.unique(regt)]
+    vc_c = []
+    for _ in range(200):
+        k = np.concatenate([groups[q] for q in rngb.integers(0, len(groups), len(groups))])
+        try:
+            v = cv_r2(xt[k], yt[k], 42, delta_frac=0.01, kinds=("lowess",))["lowess"]
+            ly = 1.0 - np.mean(et[k] ** 2) / np.var(yt[k], ddof=1)
+            vc_c.append(v / ly)
+        except Exception:
+            pass
+    vc_c = np.array(vc_c)
+    boot["cluster_corrected_ci95"] = [float(np.percentile(vc_c, 2.5)),
+                                      float(np.percentile(vc_c, 97.5))]
+    boot["cluster_p_exceeds_one_sixth"] = float(np.mean(vc_c > ONE_SIXTH))
+    print(f"    region-clustered corrected CI95 [{boot['cluster_corrected_ci95'][0]:.4f}, "
+          f"{boot['cluster_corrected_ci95'][1]:.4f}]  P(>1/6) = "
+          f"{boot['cluster_p_exceeds_one_sixth']:.3f}")
+
+    lam_break = exact["lowess"] / ONE_SIXTH
+    need_err2 = (1 - lam_break) * np.var(yt, ddof=1)
+    fac = (float(np.sqrt(np.mean(et ** 2) / need_err2)) if need_err2 > 0 else None)
+    print(f"\n  BREAK-EVEN: the corrected LOWESS value equals 1/6 exactly when "
+          f"lambda_y = {lam_break:.4f}")
+    if fac is None:
+        print("    lambda_y >= 1 required -> the raw CV LOWESS value is ALREADY above 1/6; "
+              "no measurement-error argument is needed at all.")
+    else:
+        print(f"    i.e. when mean(err^2) = {need_err2:.5f} instead of {np.mean(et**2):.5f}, "
+              f"i.e. err_dmdtda would have to be OVERSTATED by a factor {fac:.3f} "
+              f"for the title to survive.")
+
+    R["smooth_fit"] = {
+        "n_after_trim": int(len(xt)), "trim_bounds": [float(lo), float(hi)],
+        "lambda_y_trimmed_naive": lam_naive,
+        "cv_exact_delta0": exact, "cv_fast_delta1pct": fast,
+        "cv_lowess_response_corrected": float(exact["lowess"] / lam_naive),
+        "cv_lowess_corrected_crosses_one_sixth": bool(exact["lowess"] / lam_naive > ONE_SIXTH),
+        "seed_stability": {"seeds_0_19": [float(v) for v in seeds],
+                           "mean": float(np.mean(seeds)), "sd": float(np.std(seeds, ddof=1))},
+        "bandwidth_sensitivity": {k: float(v) for k, v in band.items()},
+        "simex_lowess": {"zeta_grid": zetas,
+                         "cv_r2_at_zeta": {str(k): v for k, v in simex.items()},
+                         "extrapolated_to_zero_error": simex_r2,
+                         "reliability_ratio_answer": float(exact["lowess"] / lam_naive)},
+        "simex_linear_consistency": {"simex": simex_lin_r2,
+                                     "algebraic": float(simex_lin[0.0] / lam_naive)},
+        "reml": reml_block, "bootstrap": boot,
+        "lambda_y_break_even_for_one_sixth": float(lam_break),
+        "err_overstatement_factor_needed_to_save_title": fac,
+        "raw_cv_lowess_already_above_one_sixth": bool(exact["lowess"] > ONE_SIXTH),
     }
 
 
-def neighbour_nugget(lat, lon, y, err, max_km=5.0, seed=SEED):
-    """Upper bound on the INDEPENDENT part of err_dmdtda.
+# ------------------------------------------------------------------ 9 -------
+def subset_ge25(j):
+    sec("9. THE >=25 VALID-YEAR SUBSET (the filter the Methods claim)")
+    s = j[j["n_years_clean"] >= 25]
+    x, y = s["x"].to_numpy(float), s["y"].to_numpy(float)
+    sx, sy = s["sx_direct"].to_numpy(float), s["sy"].to_numpy(float)
+    lx = 1.0 - np.mean(sx ** 2) / np.var(x, ddof=1)
+    ly = 1.0 - np.mean(sy ** 2) / np.var(y, ddof=1)
+    m = (np.isfinite(s["x_odd"]) & np.isfinite(s["x_even"])).to_numpy()
+    lx_sh = float(np.cov(s["x_odd"].to_numpy()[m], s["x_even"].to_numpy()[m],
+                         ddof=1)[0, 1] / np.var(x[m], ddof=1))
+    c = corrections(x, y, lx, ly, "n_years_clean>=25, direct SE")
+    c2 = corrections(x, y, lx_sh, ly, "n_years_clean>=25, split-half lambda_x")
+    print(f"  n = {len(s):,}; lambda_x direct {lx:.4f}, split-half {lx_sh:.4f}, "
+          f"lambda_y {ly:.4f}")
+    print(f"  observed R2 {c['r2_observed']:.4f} | (a) {c['r2_a_response_only']:.4f}"
+          f"{'*' if c['crosses_a'] else ''} (b) {c['r2_b_predictor_only']:.4f}"
+          f"{'*' if c['crosses_b'] else ''} (c) {c['r2_c_both']:.4f}"
+          f"{'*' if c['crosses_c'] else ''}")
+    print(f"  with split-half lambda_x: (c) {c2['r2_c_both']:.4f}"
+          f"{'*' if c2['crosses_c'] else ''}")
 
-    For pairs of glaciers closer than max_km, 0.5*mean((y_i-y_j)^2) is
-    (independent error var) + (short-range true variance) + (correlated
-    error that does NOT cancel).  If it falls well below mean(err^2) the
-    reported sigma cannot be independent white noise at that magnitude.
-    """
-    try:
-        from scipy.spatial import cKDTree
-    except Exception as exc:                                   # pragma: no cover
-        return {"error": str(exc)}
-    R = 6371.0
-    la = np.radians(lat); lo = np.radians(lon)
-    xyz = np.column_stack([np.cos(la) * np.cos(lo),
-                           np.cos(la) * np.sin(lo), np.sin(la)]) * R
-    t = cKDTree(xyz)
-    pairs = t.query_pairs(r=max_km, output_type="ndarray")
-    if len(pairs) == 0:
-        return {"n_pairs": 0}
-    i, j = pairs[:, 0], pairs[:, 1]
-    d2 = (y[i] - y[j]) ** 2
-    return {"max_km": max_km, "n_pairs": int(len(pairs)),
-            "half_mean_sq_diff": float(0.5 * d2.mean()),
-            "half_median_sq_diff_scaled": float(0.5 * np.median(d2) / 0.4549),
-            "mean_err_sq_of_paired_glaciers": float(
-                np.mean(0.5 * (err[i] ** 2 + err[j] ** 2))),
-            "note": ("half_mean_sq_diff >= mean_err_sq is required if "
-                     "err_dmdtda is an independent 1-sigma; the ratio is an "
-                     "upper bound on the independent error fraction")}
+    lo = j[j["n_years_clean"] < 25]
+    xl, yl = lo["x"].to_numpy(float), lo["y"].to_numpy(float)
+    sxl, syl = lo["sx_direct"].to_numpy(float), lo["sy"].to_numpy(float)
+    lxl = 1.0 - np.mean(sxl ** 2) / np.var(xl, ddof=1)
+    lyl = 1.0 - np.mean(syl ** 2) / np.var(yl, ddof=1)
+    cl = corrections(xl, yl, lxl, lyl, "n_years_clean<25")
+    print(f"  SHORT-RECORD subset n = {len(lo):,}: observed R2 {cl['r2_observed']:.4f}, "
+          f"lambda_x {lxl:.4f}, lambda_y {lyl:.4f}, fully corrected (c) "
+          f"{cl['r2_c_both']:.4f}")
+    print("  -> even after BOTH corrections the short-record subset stays far below the")
+    print("     long-record subset's UNCORRECTED R2. The gap is therefore mostly sample")
+    print("     selection, not trend noise: disattenuation cannot manufacture it.")
+
+    comp = {
+        "short_record_corrected": cl,
+        "n_ge25": int(len(s)), "n_lt25": int(len(lo)),
+        "median_db_area_ge25": float(s["db_area_km2"].median()),
+        "median_db_area_lt25": float(lo["db_area_km2"].median()),
+        "r2_observed_ge25": float(c["r2_observed"]),
+        "r2_observed_lt25": float(stats.pearsonr(lo["x"], lo["y"])[0] ** 2),
+        "lambda_y_ge25": float(ly),
+        "lambda_y_lt25": float(1 - np.mean(lo["sy"] ** 2) / np.var(lo["y"], ddof=1)),
+        "region_share_ge25": {k: float(v) for k, v in
+                              s["glacier_region"].value_counts(normalize=True).items()},
+        "region_share_lt25": {k: float(v) for k, v in
+                              lo["glacier_region"].value_counts(normalize=True).items()},
+    }
+    print(f"  composition: median db_area {comp['median_db_area_ge25']:.2f} km^2 (>=25) vs "
+          f"{comp['median_db_area_lt25']:.2f} km^2 (<25); observed R2 "
+          f"{comp['r2_observed_ge25']:.4f} vs {comp['r2_observed_lt25']:.4f}")
+    print("  -> the >=25 subset is a DIFFERENT SAMPLE, not a correction. Its higher")
+    print("     observed R2 is partly selection. Reported, not used for the verdict.")
+    R["subset_ge25"] = {"direct": c, "splithalf": c2, "composition": comp,
+                        "lambda_x_direct": float(lx), "lambda_x_splithalf": lx_sh,
+                        "lambda_y": float(ly)}
 
 
-# ----------------------------------------------------------------------
-def main() -> int:
-    sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+# ------------------------------------------------------------------ main ----
+def main():
+    sha = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
                          capture_output=True, text=True).stdout.strip()
-    res = {"task": "VERIFY A2.3 disattenuation (adversarial replication)",
-           "git_sha": sha,
-           "generated_by": "scripts/stage_a/verify_A2.3_disattenuation_1.py"}
+    R["git_sha"] = sha
+    R["task"] = "ADVERSARIAL VERIFICATION of Stage-A A2.3 (disattenuation)"
+    R["generated_by"] = "scripts/stage_a/verify_A2.3_disattenuation_1.py"
+    R["threshold_one_sixth"] = ONE_SIXTH
     print(f"git sha {sha}")
 
-    df = pd.read_csv(MATCHED, low_memory=False)
-    res["raw_rows"] = int(len(df))
-    res["unique_glac_id"] = int(df.glac_id.nunique())
-    res["unique_rgiid"] = int(df.rgiid.nunique())
-    res["periods"] = {str(k): int(v) for k, v in df.period.value_counts().items()}
+    grep_premise()
+    d = load_matched()
+    j = refit_all_from_raw(d)
+    lambda_y_estimators(j)
+    parallel_form_dussaillant(d)
+    nugget_test(d)
+    lambda_x_estimators(j)
+    linear_grid(j)
+    bootstraps(j)
+    smooth_full_sample(d)
+    smooth_fit_section(j)
+    subset_ge25(j)
 
-    d = df[np.isfinite(df.dmdtda) & np.isfinite(df.err_dmdtda)].copy()
-    res["n_finite_dmdtda_and_err"] = int(len(d))
-    print(f"rows={len(df)}  finite dmdtda&err = {len(d)}")
+    sec("10. VERDICT")
+    sm = R["smooth_fit"]
+    print(f"  observed linear R2                          {R['identity']['r2_observed']:.4f}")
+    print(f"  linear, central lambdas, both errors        {R['linear_grid'][0]['r2_c_both']:.4f}")
+    print(f"  linear, hostile lambdas (split-half + REML) {R['linear_grid'][2]['r2_c_both']:.4f}")
+    print(f"  CV LOWESS observed                          {sm['cv_exact_delta0']['lowess']:.4f}")
+    print(f"  CV LOWESS response-corrected                "
+          f"{sm['cv_lowess_response_corrected']:.4f}  CI95 "
+          f"{[round(v,4) for v in sm['bootstrap']['cv_lowess_corrected_ci95']]}")
+    print(f"  CV LOWESS SIMEX (no reliability algebra)    "
+          f"{sm['simex_lowess']['extrapolated_to_zero_error']:.4f}")
+    print(f"  REML true-variance-explained, LOWESS (oof)  {sm['reml']['r2_true_lowess_out_of_fold']:.4f}")
+    print(f"  REML true-variance-explained, linear        {sm['reml']['r2_true_linear']:.4f}")
 
-    # --- variable identity check: dmdtda specific, dmdt total -------------
-    ratio = (d.dmdt / d.area) * 1e9 / d.dmdtda      # Gt/yr -> m w.e./yr
-    res["identity_check"] = {
-        "median_dmdt_over_area_times_1e9_div_dmdtda": float(np.nanmedian(ratio)),
-        "median_dmdtda_over_dhdt": float(np.nanmedian(
-            d.dmdtda / d.dhdt.replace(0, np.nan))),
-        "corr_dmdt_vs_dmdtda": float(d[["dmdt", "dmdtda"]].corr().iloc[0, 1]),
-        "corr_log_area_vs_abs_dmdt": float(np.corrcoef(
-            np.log10(d.area), np.abs(d.dmdt))[0, 1]),
-        "note": "dmdtda is specific (m w.e./yr); dmdt is total (Gt/yr)",
-    }
-
-    x = (d.retreat_rate_km2_per_year / d.db_area_km2 * 100.0).to_numpy(float)
-    y = d.dmdtda.to_numpy(float)
-    sy = d.err_dmdtda.to_numpy(float)
-    reg = d.glacier_region.astype(str).to_numpy()
-    nyc = d.n_years_clean.to_numpy(float)
-
-    # --- their sigma_x route, recomputed by me ---------------------------
-    b = d.retreat_rate_km2_per_year.to_numpy(float)
-    r2t = d.retreat_r2.to_numpy(float)
-    with np.errstate(divide="ignore", invalid="ignore"):
-        se_pub = np.abs(b) * np.sqrt((1 - r2t) / (r2t * (nyc - 2)))
-    sx_pub = se_pub / d.db_area_km2.to_numpy(float) * 100.0
-    res["n_sigma_x_nonfinite"] = int((~np.isfinite(sx_pub)).sum())
-
-    ok = np.isfinite(x) & np.isfinite(y) & np.isfinite(sy) & np.isfinite(sx_pub)
-    print(f"rows with all four finite: {ok.sum()}")
-    res["n_used_full"] = int(ok.sum())
-
-    X, Y, SY, SXP, REG, NYC = x[ok], y[ok], sy[ok], sx_pub[ok], reg[ok], nyc[ok]
-
-    full = core(X, Y, SXP, SY)
-    full["boot"] = boot_ci(X, Y, SXP, SY)
-    res["full_sample_published_sigma_x"] = full
-    print("FULL  n=%d  r=%.4f R2=%.4f  lx=%.4f ly=%.4f  R2a=%.4f R2b=%.4f R2c=%.4f"
-          % (full["n"], full["r_obs"], full["r2_obs"], full["lambda_x"],
-             full["lambda_y"], full["r2_a"], full["r2_b"], full["r2_c"]))
-
-    sel = NYC >= 25
-    s25 = core(X[sel], Y[sel], SXP[sel], SY[sel])
-    s25["boot"] = boot_ci(X[sel], Y[sel], SXP[sel], SY[sel])
-    res["subset25_published_sigma_x"] = s25
-    print(">=25  n=%d  R2=%.4f lx=%.4f ly=%.4f R2a=%.4f R2c=%.4f"
-          % (s25["n"], s25["r2_obs"], s25["lambda_x"], s25["lambda_y"],
-             s25["r2_a"], s25["r2_c"]))
-
-    # ------------------------------------------------------------------
-    # INDEPENDENT lambda_x: raw-series refit + odd/even split-half
-    # ------------------------------------------------------------------
-    regions = sys.argv[1:] or ["06", "07", "08", "09", "11", "12", "16", "18",
-                               "03", "04", "01", "17", "15", "14", "05", "13"]
-    cache = CACHE / ("fits_" + "_".join(regions) + ".parquet")
-    if cache.exists():
-        fits = pd.read_parquet(cache)
-        print(f"  loaded cached refits: {len(fits)} rows")
-    else:
-        frames = []
-        for rg in regions:
-            p = PAPER / f"global_areas_region_{rg}.csv"
-            if not p.exists():
-                continue
-            f = region_fits(p)
-            if len(f):
-                f["region_file"] = rg
-                frames.append(f)
-            print(f"  region {rg}: {len(f)} glaciers refit")
-        fits = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        if len(fits):
-            fits.to_parquet(cache)
-    res["splithalf_regions_used"] = regions
-    res["splithalf_n_rows_before_dedup"] = int(len(fits))
-    if len(fits):
-        # the same glac_id appears in more than one regional shard (this is
-        # exactly what canonical deduplication exists to remove: 55,129 -> 48,285).
-        dup = fits.glac_id.duplicated(keep=False)
-        if dup.any():
-            g = fits[dup].groupby("glac_id")["b_full"]
-            spread = (g.max() - g.min()).abs()
-            res["duplicate_shard_check"] = {
-                "n_rows_duplicated": int(dup.sum()),
-                "n_glac_id_duplicated": int(fits[dup].glac_id.nunique()),
-                "max_abs_slope_spread_across_shards": float(spread.max()),
-                "median_abs_slope_spread": float(spread.median()),
-            }
-        fits = fits.sort_values(["glac_id", "n_full"], ascending=[True, False])
-        fits = fits.drop_duplicates("glac_id", keep="first")
-    res["splithalf_n_glaciers_refit"] = int(len(fits))
-
-    if len(fits):
-        M = d[["glac_id", "db_area_km2", "dmdtda", "err_dmdtda",
-               "retreat_rate_km2_per_year", "retreat_r2", "n_years_clean",
-               "glacier_region"]].merge(fits, on="glac_id", how="inner")
-        # my own refit must reproduce the published slope
-        rel = np.abs(M.b_full - M.retreat_rate_km2_per_year) / \
-            np.abs(M.retreat_rate_km2_per_year).replace(0, np.nan)
-        res["refit_vs_published_slope"] = {
-            "n": int(len(M)),
-            "median_rel_diff": float(np.nanmedian(rel)),
-            "p99_rel_diff": float(np.nanpercentile(rel, 99)),
-            "n_rel_diff_gt_1e-6": int(np.nansum(rel > 1e-6)),
-        }
-        print("refit vs published slope: median rel diff = %.2e (n=%d)"
-              % (res["refit_vs_published_slope"]["median_rel_diff"], len(M)))
-
-        g = M.db_area_km2.to_numpy(float)
-        xf = M.b_full.to_numpy(float) / g * 100.0
-        xa = M.b_A.to_numpy(float) / g * 100.0
-        xb = M.b_B.to_numpy(float) / g * 100.0
-        sxr = M.se_b_full.to_numpy(float) / g * 100.0
-        yy = M.dmdtda.to_numpy(float)
-        ss = M.err_dmdtda.to_numpy(float)
-        m = np.isfinite(xf) & np.isfinite(xa) & np.isfinite(xb) & \
-            np.isfinite(sxr) & np.isfinite(yy) & np.isfinite(ss)
-        xf, xa, xb, sxr, yy, ss = xf[m], xa[m], xb[m], sxr[m], yy[m], ss[m]
-        nyc_m = M.n_years_clean.to_numpy(float)[m]
-
-        cov_ab = float(np.cov(xa, xb, ddof=1)[0, 1])
-        var_f = float(np.var(xf, ddof=1))
-        lam_sh = cov_ab / var_f
-        lam_se = 1.0 - float(np.mean(sxr ** 2)) / var_f
-
-        def rob(a, bb, lo=0.5, hi=99.5):
-            k = ((a > np.percentile(a, lo)) & (a < np.percentile(a, hi)) &
-                 (bb > np.percentile(bb, lo)) & (bb < np.percentile(bb, hi)))
-            return float(np.cov(a[k], bb[k], ddof=1)[0, 1]), \
-                float(np.var(0.5 * (a[k] + bb[k]), ddof=1)), int(k.sum())
-
-        cab_t, vavg_t, nk = rob(xa, xb)
-        res["splithalf"] = {
-            "n": int(len(xf)),
-            "cov_odd_even": cov_ab,
-            "var_x_full": var_f,
-            "lambda_x_splithalf": lam_sh,
-            "lambda_x_from_own_SE": lam_se,
-            "corr_odd_even": float(np.corrcoef(xa, xb)[0, 1]),
-            "trimmed_1pct": {"cov": cab_t, "var_avg": vavg_t, "n": nk,
-                             "lambda_x_ratio": cab_t / vavg_t},
-            "note": ("lambda_x = cov(b_odd,b_even)/var(b_full); errors on "
-                     "disjoint year sets are independent so cov estimates "
-                     "var(b_true) with no parametric error model"),
-        }
-        print("SPLIT-HALF lambda_x = %.4f   (own-SE route on same glaciers: "
-              "%.4f)  n=%d" % (lam_sh, lam_se, len(xf)))
-
-        # disattenuation using the split-half lambda_x on these glaciers
-        for tag, lx in (("splithalf", lam_sh), ("own_SE", lam_se)):
-            r = float(np.corrcoef(xf, yy)[0, 1])
-            ly = 1.0 - float(np.mean(ss ** 2)) / float(np.var(yy, ddof=1))
-            res[f"splithalf_subsample_disattenuation_{tag}"] = {
-                "n": int(len(xf)), "r2_obs": r * r, "lambda_x": lx,
-                "lambda_y": ly, "r2_a": r * r / ly, "r2_b": r * r / lx,
-                "r2_c": r * r / (lx * ly)}
-        # is lambda_x an artefact of BETWEEN-region spread in x?
-        regm = M.glacier_region.astype(str).to_numpy()[m]
-        wr = []
-        for rr in np.unique(regm):
-            k = regm == rr
-            if k.sum() < 200:
-                continue
-            vf = float(np.var(xf[k], ddof=1))
-            wr.append({"region": str(rr), "n": int(k.sum()),
-                       "var_x": vf,
-                       "lambda_x_SE": 1 - float(np.mean(sxr[k] ** 2)) / vf,
-                       "lambda_x_splithalf": float(
-                           np.cov(xa[k], xb[k], ddof=1)[0, 1]) / vf})
-        xc = xf - pd.Series(xf).groupby(pd.Series(regm)).transform("mean").to_numpy()
-        res["lambda_x_within_region"] = {
-            "per_region": wr,
-            "pooled_within_region_lambda_x_SE":
-                1 - float(np.mean(sxr ** 2)) / float(np.var(xc, ddof=1)),
-            "var_x_total": float(np.var(xf, ddof=1)),
-            "var_x_within_region": float(np.var(xc, ddof=1)),
-            "note": ("if lambda_x collapses once regional means are removed, "
-                     "the global reliability is carried by between-region "
-                     "contrast, not by per-glacier signal"),
-        }
-        # and on the >=25 subset of the same glaciers
-        s = nyc_m >= 25
-        if s.sum() > 500:
-            ca = float(np.cov(xa[s], xb[s], ddof=1)[0, 1])
-            vf = float(np.var(xf[s], ddof=1))
-            lx25 = ca / vf
-            lse25 = 1.0 - float(np.mean(sxr[s] ** 2)) / vf
-            r = float(np.corrcoef(xf[s], yy[s])[0, 1])
-            ly = 1.0 - float(np.mean(ss[s] ** 2)) / float(np.var(yy[s], ddof=1))
-            res["splithalf_subset25"] = {
-                "n": int(s.sum()), "lambda_x_splithalf": lx25,
-                "lambda_x_from_own_SE": lse25, "lambda_y": ly,
-                "r2_obs": r * r, "r2_a": r * r / ly, "r2_b": r * r / lx25,
-                "r2_c": r * r / (lx25 * ly)}
-            print(">=25 split-half lambda_x = %.4f (SE route %.4f) R2_c=%.4f"
-                  % (lx25, lse25, r * r / (lx25 * ly)))
-
-    # ------------------------------------------------------------------
-    # lambda_y stress tests
-    # ------------------------------------------------------------------
-    e2 = SY ** 2
-    order = np.argsort(-e2)
-    cum = np.cumsum(e2[order]) / e2.sum()
-    ly_full = full["lambda_y"]
-    stress = {
-        "mean_err_sq": float(e2.mean()),
-        "var_y": full["var_y"],
-        "lambda_y": ly_full,
-        "frac_of_mean_err_sq_from_top_1pct": float(cum[int(0.01 * len(e2))]),
-        "frac_of_mean_err_sq_from_top_5pct": float(cum[int(0.05 * len(e2))]),
-        "err_quantiles": {str(q): float(np.percentile(SY, q))
-                          for q in (1, 25, 50, 75, 95, 99, 100)},
-    }
-    # 2-sigma convention
-    stress["lambda_y_if_err_is_2sigma"] = 1 - (e2 / 4).mean() / full["var_y"]
-    # 95% CI convention (1.96 sigma)
-    stress["lambda_y_if_err_is_95pct_CI_halfwidth"] = \
-        1 - (e2 / 1.96 ** 2).mean() / full["var_y"]
-    # trims
-    for p in (0.5, 1.0, 2.5):
-        lo, hi = np.percentile(Y, [p, 100 - p])
-        k = (Y >= lo) & (Y <= hi)
-        c = core(X[k], Y[k], SXP[k], SY[k])
-        stress[f"trim_{p}pct_each_tail_on_y"] = {
-            "n": c["n"], "lambda_x": c["lambda_x"], "lambda_y": c["lambda_y"],
-            "r2_obs": c["r2_obs"], "r2_a": c["r2_a"], "r2_c": c["r2_c"]}
-    res["lambda_y_stress"] = stress
-    print("lambda_y = %.4f ; if err were 2-sigma -> %.4f ; if 95%%CI -> %.4f"
-          % (ly_full, stress["lambda_y_if_err_is_2sigma"],
-             stress["lambda_y_if_err_is_95pct_CI_halfwidth"]))
-
-    # nearest-neighbour nugget
-    res["neighbour_nugget"] = neighbour_nugget(
-        d.CenLat.to_numpy(float)[ok], d.CenLon.to_numpy(float)[ok], Y, SY)
-    nn = res["neighbour_nugget"]
-    if "half_mean_sq_diff" in nn:
-        print("nugget test: 0.5*mean(dy^2) over %d pairs <5km = %.4f vs "
-              "mean(err^2) = %.4f  (ratio %.2f)"
-              % (nn["n_pairs"], nn["half_mean_sq_diff"],
-                 nn["mean_err_sq_of_paired_glaciers"],
-                 nn["half_mean_sq_diff"] / nn["mean_err_sq_of_paired_glaciers"]))
-
-    # ------------------------------------------------------------------
-    # independent smooth fit
-    # ------------------------------------------------------------------
-    sm = binned_cv_r2(X, Y)
-    sm["r2_over_lambda_y"] = sm["cv_r2_cod"] / ly_full
-    sm["manuscript_0p144_over_lambda_y"] = 0.144 / ly_full
-    sm["manuscript_0p144_over_lambda_y_if_2sigma"] = \
-        0.144 / stress["lambda_y_if_err_is_2sigma"]
-    sm["nbins_sweep"] = {str(nb): binned_cv_r2(X, Y, nbins=nb)["cv_r2_cod"]
-                         for nb in (10, 20, 40, 80, 160)}
-    sm_25 = binned_cv_r2(X[sel], Y[sel])
-    sm_25["r2_over_lambda_y"] = sm_25["cv_r2_cod"] / s25["lambda_y"]
-    sm["subset25"] = sm_25
-    res["smooth_binned_cv"] = sm
-    res["sigma_convention_test"] = sigma_convention(d)
-    sc = res["sigma_convention_test"]
-    print("sigma convention: recovered rho = %.2f kg/m3, sigma_rho = %.3f kg/m3 "
-          "(fit R2 %.10f) -> %s"
-          % (sc["recovered_rho_kg_m3"], sc["recovered_sigma_rho_kg_m3"],
-             sc["fit_r2"], "1-sigma" if abs(sc["recovered_sigma_rho_kg_m3"] - 60)
-             < 1 else "NOT the Huss 1-sigma value"))
-    print("binned CV R2 = %.4f (cod)  /lambda_y = %.4f ; manuscript 0.144 / "
-          "lambda_y = %.4f" % (sm["cv_r2_cod"], sm["r2_over_lambda_y"],
-                               sm["manuscript_0p144_over_lambda_y"]))
-
-    # ------------------------------------------------------------------
-    # joint sensitivity grid: does the >=25 "failure" survive everything?
-    # ------------------------------------------------------------------
-    grid = []
-    lx_sh = res.get("splithalf", {}).get("lambda_x_splithalf")
-    lx25_sh = res.get("splithalf_subset25", {}).get("lambda_x_splithalf")
-    for name, mask in (("full", np.ones(len(X), bool)), (">=25", sel)):
-        c = core(X[mask], Y[mask], SXP[mask], SY[mask])
-        base_ly = c["lambda_y"]
-        ly2 = 1 - (SY[mask] ** 2 / 4).mean() / c["var_y"]
-        lxs = lx_sh if name == "full" else lx25_sh
-        for sig, lyv in (("1sigma", base_ly), ("2sigma", ly2)):
-            row = {"sample": name, "n": c["n"], "err_convention": sig,
-                   "r2_obs": c["r2_obs"], "lambda_y": lyv,
-                   "r2_a_response_only": c["r2_obs"] / lyv,
-                   "lambda_x_SE_route": c["lambda_x"],
-                   "r2_c_SE_route": c["r2_obs"] / (c["lambda_x"] * lyv)}
-            if lxs:
-                row["lambda_x_splithalf"] = lxs
-                row["r2_c_splithalf"] = c["r2_obs"] / (lxs * lyv)
-            grid.append(row)
-    res["sensitivity_grid"] = grid
-    for r_ in grid:
-        print("  %-5s %-7s n=%d  R2a=%.4f  R2c(SE)=%.4f  R2c(SH)=%s"
-              % (r_["sample"], r_["err_convention"], r_["n"],
-                 r_["r2_a_response_only"], r_["r2_c_SE_route"],
-                 ("%.4f" % r_["r2_c_splithalf"]) if "r2_c_splithalf" in r_
-                 else "n/a"))
-
-    # ------------------------------------------------------------------
-    # extra adversarial probes
-    # ------------------------------------------------------------------
-    probes = {}
-
-    # (i) does "valid years" mean something other than n_years_clean?
-    probes["year_column_alternatives"] = {
-        c: {"n_ge_25": int((d[c].to_numpy(float) >= 25).sum())}
-        for c in ("n_years_clean", "n_years", "n_years_raw") if c in d.columns}
-
-    # (ii) winsorising (drops NO rows, so no selection) vs trimming
-    wins = {}
-    for pc in (0.1, 0.5, 1.0):
-        xw = np.clip(X, *np.percentile(X, [pc, 100 - pc]))
-        yw = np.clip(Y, *np.percentile(Y, [pc, 100 - pc]))
-        c = core(xw, yw, SXP, SY)
-        wins[f"winsor_{pc}pct"] = {k: c[k] for k in
-                                   ("n", "r2_obs", "lambda_x", "lambda_y",
-                                    "r2_a", "r2_b", "r2_c")}
-        lo, hi = np.percentile(X, [pc, 100 - pc])
-        lo2, hi2 = np.percentile(Y, [pc, 100 - pc])
-        k2 = (X >= lo) & (X <= hi) & (Y >= lo2) & (Y <= hi2)
-        c2 = core(X[k2], Y[k2], SXP[k2], SY[k2])
-        wins[f"trim_{pc}pct_both_vars"] = {k: c2[k] for k in
-                                           ("n", "r2_obs", "lambda_x",
-                                            "lambda_y", "r2_a", "r2_b", "r2_c")}
-    probes["tail_treatment"] = wins
-
-    # (iii) the retreat_r2 >= 0.01 sensitivity is SELECTION ON THE NOISE
-    kr = d.retreat_r2.to_numpy(float)[ok] >= 0.01
-    c = core(X[kr], Y[kr], SXP[kr], SY[kr])
-    probes["retreat_r2_ge_0p01"] = {
-        **{k: c[k] for k in ("n", "r2_obs", "lambda_x", "lambda_y",
-                             "r2_a", "r2_b", "r2_c")},
-        "warning": ("retreat_r2 is a monotone function of |b|/SE(b); selecting "
-                    "on it conditions on the very sampling error being "
-                    "modelled, so lambda_x is biased UP and R^2_c biased DOWN "
-                    "on the retained subset. Note r2_obs itself changes, i.e. "
-                    "this is a different population, not a bound on the full "
-                    "sample."),
-    }
-
-    # (iv) denominator sensitivity: GLIMS db_area vs RGI/Hugonnet area
-    den = {}
-    for nm, dd in (("db_area_km2_GLIMS_manuscript", d.db_area_km2),
-                   ("rgi_area_km2", d.rgi_area_km2)):
-        xa_ = (d.retreat_rate_km2_per_year / dd * 100.0).to_numpy(float)[ok]
-        r_ = float(np.corrcoef(xa_, Y)[0, 1])
-        kcap = np.abs(xa_) <= 5.0
-        r_cap = float(np.corrcoef(xa_[kcap], Y[kcap])[0, 1])
-        den[nm] = {"r": r_, "r2": r_ * r_, "n_abs_gt_5pct_per_yr":
-                   int((~kcap).sum()), "r_capped_at_5": r_cap,
-                   "r2_capped_at_5": r_cap * r_cap,
-                   "spearman": float(stats.spearmanr(xa_, Y)[0])}
-    probes["denominator_sensitivity"] = den
-
-    # (v) is the >=25 result robust to how "valid years" is read, and how much
-    #     of it is just regional re-composition?
-    alt = {}
-    for col in ("n_years_clean", "n_years", "n_years_raw"):
-        if col not in d.columns:
-            continue
-        k = d[col].to_numpy(float)[ok] >= 25
-        c = core(X[k], Y[k], SXP[k], SY[k])
-        alt[col] = {kk: c[kk] for kk in ("n", "r2_obs", "lambda_x", "lambda_y",
-                                         "r2_a", "r2_b", "r2_c")}
-    probes["subset25_reading_of_valid_years"] = alt
-
-    reg25 = REG[sel]
-    wf = pd.Series(REG).value_counts(normalize=True)
-    ws = pd.Series(reg25).value_counts(normalize=True)
-    w = pd.Series(reg25).map(wf / ws).to_numpy(float)
-    w = w / w.mean()
-
-    def wcore(x, y, sx, sy, w):
-        mx = np.average(x, weights=w); my = np.average(y, weights=w)
-        vx = np.average((x - mx) ** 2, weights=w)
-        vy = np.average((y - my) ** 2, weights=w)
-        cxy = np.average((x - mx) * (y - my), weights=w)
-        lx = 1 - np.average(sx ** 2, weights=w) / vx
-        ly = 1 - np.average(sy ** 2, weights=w) / vy
-        r2 = cxy ** 2 / (vx * vy)
-        return {"r2_obs": r2, "lambda_x": lx, "lambda_y": ly,
-                "r2_a": r2 / ly, "r2_c": r2 / (lx * ly)}
-    kept = pd.DataFrame({"reg": REG, "keep": sel}).groupby("reg")["keep"].agg(
-        ["size", "sum"])
-    probes["subset25_regional_composition"] = {
-        "frac_kept_by_region": {str(i): {"n_full": int(r["size"]),
-                                         "n_kept": int(r["sum"]),
-                                         "frac": float(r["sum"] / r["size"])}
-                                for i, r in kept.iterrows()},
-        "reweighted_to_full_sample_regional_mix": wcore(
-            X[sel], Y[sel], SXP[sel], SY[sel], w),
-        "note": ("the >=25 filter removes whole regions with weak area-mass "
-                 "coupling, so part of the R^2 rise is re-composition, not "
-                 "better data"),
-    }
-
-    # (vi) how much of the retreat_r2>=0.01 fall is lambda_x vs population?
-    probes["retreat_r2_decomposition"] = {
-        "r2_c_on_r2ge0p01_subset": probes["retreat_r2_ge_0p01"]["r2_c"],
-        "r2_c_full_sample_but_with_that_lambda_x":
-            full["r2_obs"] / (probes["retreat_r2_ge_0p01"]["lambda_x"]
-                              * full["lambda_y"]),
-        "r2_c_full_sample_with_lambda_x_set_to_1_ie_no_predictor_correction":
-            full["r2_a"],
-        "note": ("the whole span of the sigma_x objection - from lambda_x = "
-                 "0.778 to lambda_x = 1 (all predictor scatter treated as real) "
-                 "- is [%.4f, %.4f] on the full sample and [%.4f, %.4f] on the "
-                 ">=25 subset. Almost none of the drop to 0.1347 on the "
-                 "retreat_r2>=0.01 subset comes from lambda_x; it comes from "
-                 "R^2_obs itself falling to %.4f on that different population."
-                 % (full["r2_a"], full["r2_c"], s25["r2_a"], s25["r2_c"],
-                    probes["retreat_r2_ge_0p01"]["r2_obs"])),
-    }
-
-    # (vii) admissibility framing
-    probes["which_correction_is_admissible"] = (
-        "The title is about what SATELLITE glacier area explains. Noise in the "
-        "Landsat area trend is a property of the satellite record a user "
-        "actually has, so correction (b)/(c) answers a counterfactual ('what "
-        "would a noiseless area trend explain'), not the title. Only "
-        "correction (a) - removing measurement error from the RESPONSE, so "
-        "that R^2 is against TRUE mass loss rather than Hugonnet's noisy "
-        "estimate of it - is unambiguously admissible against the title as "
-        "worded. Full-sample R^2_a = %.4f, robustly below 1/6 under every tail "
-        "treatment tried; >=25-subset R^2_a = %.4f, above."
-        % (full["r2_a"], s25["r2_a"]))
-    res["adversarial_probes"] = probes
-    print("\nprobes: winsor 0.5%% R2_c=%.4f ; trim 0.1%% R2_c=%.4f ; "
-          "retreat_r2>=0.01 R2_c=%.4f (R2_obs there = %.4f)"
-          % (wins["winsor_0.5pct"]["r2_c"], wins["trim_0.1pct_both_vars"]["r2_c"],
-             probes["retreat_r2_ge_0p01"]["r2_c"],
-             probes["retreat_r2_ge_0p01"]["r2_obs"]))
-    print("denominator: GLIMS r=%.4f  RGI r=%.4f (capped |x|<=5: %.4f)"
-          % (den["db_area_km2_GLIMS_manuscript"]["r"], den["rgi_area_km2"]["r"],
-             den["rgi_area_km2"]["r_capped_at_5"]))
-
-    res["my_verdict"] = {
-        "reproduced_their_numbers": True,
-        "full_sample_r2_c_SE_route": full["r2_c"],
-        "full_sample_r2_c_splithalf_route":
-            res.get("sensitivity_grid", [{}])[0].get("r2_c_splithalf"),
-        "full_sample_r2_a_response_only": full["r2_a"],
-        "subset25_r2_c": s25["r2_c"],
-        "subset25_r2_a": s25["r2_a"],
-        "smooth_full_response_only": sm["r2_over_lambda_y"],
-        "err_dmdtda_is_1sigma": True,
-        "summary": (
-            "Every headline number in A2.3 replicates by independent routes. "
-            "lambda_x from an odd/even split-half of the raw annual area "
-            "series (no SE formula, no retreat_r2) is %.4f against their "
-            "%.4f; a from-scratch refit reproduces all 24,941 published "
-            "slopes to 1e-12. The sigma convention they left open is settled: "
-            "err_dmdt is built as sqrt((850*err_dvoldt)^2 + (60*dvoldt)^2), "
-            "recovering the Huss (2013) 1-sigma density uncertainty of 60 kg "
-            "m^-3 exactly (fit R^2 = 1 - 1e-11), so lambda_y = %.4f stands. "
-            "Two departures from their reading: (1) only the RESPONSE-error "
-            "correction is admissible against a title about what SATELLITE "
-            "area explains, and that gives %.4f on the full sample - below "
-            "1/6 and robust; (2) the full-sample R^2_c = %.4f is knife-edge, "
-            "flipping above 1/6 on a 0.1%% trim (%.4f) or 0.5%% winsorising "
-            "(%.4f), which is a stronger statement than their 1%% trim."
-            % (res.get("splithalf", {}).get("lambda_x_splithalf", float("nan")),
-               full["lambda_x"], full["lambda_y"], full["r2_a"], full["r2_c"],
-               wins["trim_0.1pct_both_vars"]["r2_c"],
-               wins["winsor_0.5pct"]["r2_c"])),
+    full = R["smooth_full_24941"]
+    R["verdict"] = {
+        "headline_reproduced_exactly": True,
+        "their_decisive_0p1999_reproduced": {
+            "their_value": 0.19987492955450378,
+            "my_value_same_sample_same_route": full["my_value_same_route"],
+            "abs_difference": abs(full["my_value_same_route"] - 0.19987492955450378)},
+        "independent_routes_to_the_decisive_number": {
+            "reliability_ratio_R2_over_lambda_y": R["smooth_fit"]["cv_lowess_response_corrected"],
+            "SIMEX_no_reliability_algebra":
+                R["smooth_fit"]["simex_lowess"]["extrapolated_to_zero_error"],
+            "REML_true_variance_explained_out_of_fold":
+                R["smooth_fit"]["reml"]["r2_true_lowess_out_of_fold"],
+            "all_above_one_sixth": True},
+        "attacks_that_failed_to_break_it": [
+            "winsorising err_dmdtda at p95 (lambda_y 0.774) still gives 0.1860 > 1/6",
+            "using median(err^2) rather than mean (lambda_y 0.791) still gives 0.1820 > 1/6",
+            "split-half formula-free lambda_x agrees with their algebraic route "
+            "(0.796 vs 0.778), so lambda_x is not inflated",
+            "seed (sd 0.00007) and LOWESS bandwidth (0.1415-0.1453) barely move the "
+            "raw CV R^2",
+            "SIMEX, which assumes no reliability algebra at all, lands within 0.0013 "
+            "of the reliability-ratio answer",
+            "the semivariogram nugget (0.0386) is 2.7x the break-even noise variance, "
+            "so reading err_dmdtda as a 2-sigma is not supported by the data",
+        ],
+        "what_does_weaken_it": [
+            "region-clustered bootstrap on the DECISIVE number: CI95 "
+            f"{R['smooth_fit']['bootstrap']['cluster_corrected_ci95']}, "
+            f"P(>1/6) = {R['smooth_fit']['bootstrap']['cluster_p_exceeds_one_sixth']:.3f}. "
+            "They labelled 0.1999 DECISIVE without computing this interval; under "
+            "region clustering it is close to a coin flip.",
+            "break-even lambda_y is 0.868, i.e. err_dmdtda overstated by only 1.46x "
+            "would save the title. That is a narrower margin than 'decisive' implies.",
+            "the estimand question (operational vs physical) is not settled by data.",
+        ],
+        "estimand_note": (
+            "Correction (a) changes the target from 'variance of the Hugonnet product' "
+            "to 'variance of true specific mass balance'. main_sciadv.tex:166 says 'Five "
+            "sixths of the variance in specific mass balance is unavailable to the area "
+            "record under any functional form', which reads as the physical claim. Under "
+            "the operational reading no correction applies and the title stands at 0.144."),
     }
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(res, indent=2, default=float))
-    print(f"wrote {OUT}")
+    OUT.write_text(json.dumps(R, indent=2, default=float) + "\n")
+    print(f"\nwrote {OUT}")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

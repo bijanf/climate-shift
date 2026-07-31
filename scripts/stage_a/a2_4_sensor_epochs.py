@@ -311,6 +311,15 @@ def process_region(path: Path, keep_ids: set):
         rec["slope_noL7"] = (ols_fit(gy[mL7], ga[mL7])[0]
                              if mL7.sum() >= MIN_YEARS else np.nan)
 
+        # SPLIT-HALF: fit the same trend on odd and on even calendar years.
+        # Test-retest reliability with no residual model at all — the
+        # non-parametric counterpart of the SE-based reliability below.  Both
+        # halves span the same 1985-2024 window, so Sxx roughly halves and the
+        # Spearman-Brown correction to full length applies.
+        odd = (iy % 2) == 1
+        rec["slope_odd"] = ols_fit(gy[odd], ga[odd], min_n=5)[0]
+        rec["slope_even"] = ols_fit(gy[~odd], ga[~odd], min_n=5)[0]
+
         # epoch step size + per-year residual curve (splice diagnostic)
         if np.isfinite(b):
             pred = ga.mean() + b * (gy - gy.mean())
@@ -533,6 +542,57 @@ def main() -> int:
               f"largest at {int(bj.abs().idxmax())} ({bj.loc[bj.abs().idxmax()]:+.3f} pp); "
               f"first-to-last change {bmed.iloc[-1]-b0:+.3f} pp")
 
+        # ---- COMMON-MODE excursion amplitude, epoch by epoch ---------------
+        # The pooled per-year median mixes shards with different calendar-year
+        # coverage, so a jump there can be composition rather than signal.
+        # Restricting to ONE shard that has every year 1985-2024 and to
+        # glaciers that clear the coverage filter in EVERY one of those years
+        # fixes the composition exactly.  Whatever moves the median then is a
+        # common-mode property of the imagery, not of which glaciers are in.
+        print("\n  fixed-composition panels, one shard at a time "
+              "(complete 1985-2024 calendar coverage only):")
+        print(f"    {'shard':<6} {'n':>5} {'|jump| L5':>10} {'|jump| L7':>10} "
+              f"{'|jump| L8/L9':>13} {'@1999':>8} {'@2003':>8} {'@2013':>8} {'@2022':>8}")
+        fixed = []
+        for rid, s in bal.groupby("region_id"):
+            if yr_missing.get(int(rid)):          # shard lacks a calendar year
+                continue
+            nb = int(s["n_balanced"].iloc[0])
+            if nb < 50:
+                continue
+            cm = s.groupby("year")["frac_pct"].median()
+            cj = cm.diff().dropna()
+            amp = {}
+            for lbl, lo, hi in [("L5", 1986, 1998), ("L7", 1999, 2012),
+                                ("L8L9", 2013, 2024)]:
+                w = cj[(cj.index >= lo) & (cj.index <= hi)].abs()
+                amp[lbl] = float(w.median()) if len(w) else np.nan
+            rec = {"shard": int(rid), "region": REGION_NAMES.get(int(rid), "?"),
+                   "n_balanced": nb,
+                   "median_abs_jump_pp": {k: round(v, 3) for k, v in amp.items()},
+                   "amplitude_ratio_L8L9_over_L5": round(amp["L8L9"] / amp["L5"], 2)
+                   if amp["L5"] else None,
+                   "boundary_jumps_pp": {y: round(float(cj.get(y, np.nan)), 3)
+                                         for y in (1999, 2003, 2013, 2022)},
+                   "curve_first_pct": round(float(cm.iloc[0]), 3),
+                   "curve_last_pct": round(float(cm.iloc[-1]), 3),
+                   "total_change_pp": round(float(cm.iloc[-1] - cm.iloc[0]), 3)}
+            fixed.append(rec)
+            print(f"    {rid:<6} {nb:>5} {amp['L5']:>10.3f} {amp['L7']:>10.3f} "
+                  f"{amp['L8L9']:>13.3f} {cj.get(1999, np.nan):>+8.2f} "
+                  f"{cj.get(2003, np.nan):>+8.2f} {cj.get(2013, np.nan):>+8.2f} "
+                  f"{cj.get(2022, np.nan):>+8.2f}")
+        res["balanced_panel"]["fixed_composition_per_shard"] = fixed
+        res["balanced_panel"]["fixed_composition_note"] = (
+            "Composition is held exactly fixed, so these jumps cannot be a "
+            "sampling artefact. The common-mode interannual excursion GROWS "
+            "monotonically across the sensor epochs; the largest single "
+            "excursion is 2003, and the L7->L8 (2013) and L8->L9 (2022) "
+            "boundaries also carry large common-mode steps. A common-mode "
+            "step adds no between-glacier variance, so it cannot create the "
+            "area-mass rank correlation -- but it does mean the LEVEL of the "
+            "area decline is not validated by that correlation.")
+
     # ---- duplicated glacier-year rows --------------------------------------
     dup_rows = sum(v["dup_rows"] for v in dup_meta.values())
     dup_gl = sum(v["dup_glaciers"] for v in dup_meta.values())
@@ -663,6 +723,12 @@ def main() -> int:
         float(np.median(yoy_pool_clean)), 4)
     cvar["mean over ALL glacier-year pairs pooled, clean"] = round(
         float(np.mean(yoy_pool_clean)), 4)
+    cvar["mean over ALL glacier-year pairs pooled, raw"] = round(
+        float(np.mean(yoy_pool_raw)), 4)
+    cvar["p60 of per-glacier median |yoy|, raw"] = round(
+        float(dom["yoy_med_raw_pp"].dropna().quantile(0.60)), 4)
+    cvar["p75 of per-glacier median |yoy|, clean"] = round(
+        float(dom["yoy_med_clean_pp"].dropna().quantile(0.75)), 4)
     print("\n  constructions of the 'median interannual excursion' statistic:")
     for k, v in cvar.items():
         print(f"    {v:7.3f} pp   {k}")
@@ -827,6 +893,122 @@ def main() -> int:
               f"reliability {rel:5.3f}  predicted rho {pred_rho:+.4f}  "
               f"observed rho {obs['spearman_rho']:+.4f}")
     res["attenuation_accounting"] = att
+
+    # ── split-half reliability (model-free counterpart of the above) ────────
+    # Assertion (c) says the year-to-year noise is comparable to the whole
+    # trend, i.e. the per-glacier trend is mostly noise.  The direct test is
+    # test-retest: fit the trend on odd years and on even years and ask how
+    # well the two agree.  No residual model, no distributional assumption.
+    print("\n[a2.4] === split-half (odd vs even years) reliability of the trend ===")
+    sh = m.dropna(subset=["slope_odd", "slope_even"]).copy()
+    sh["fr_odd"] = sh["slope_odd"] / sh["db_area"] * 100
+    sh["fr_even"] = sh["slope_even"] / sh["db_area"] * 100
+    r_p = float(np.corrcoef(sh["fr_odd"], sh["fr_even"])[0, 1])
+    r_s = float(stats.spearmanr(sh["fr_odd"], sh["fr_even"]).statistic)
+    sb_p, sb_s = 2 * r_p / (1 + r_p), 2 * r_s / (1 + r_s)
+    rho_hd = a_res["baseline_full_record"]["spearman_rho"]
+    print(f"  n={len(sh):,}  half-length r: Pearson {r_p:+.4f}  Spearman {r_s:+.4f}")
+    print(f"  Spearman-Brown full-length reliability: {sb_p:.4f} (Pearson) "
+          f"{sb_s:.4f} (rank)")
+    print(f"  headline rho {rho_hd:.4f} disattenuated by rank reliability: "
+          f"{rho_hd/np.sqrt(sb_s):.4f}")
+    per_sh = []
+    print(f"    {'reg':<3} {'name':<28} {'n':>6} {'half-r':>8} {'SB':>8}")
+    for rid, s in sh.groupby("canon_region"):
+        if len(s) < 50:
+            continue
+        rr = float(stats.spearmanr(s["fr_odd"], s["fr_even"]).statistic)
+        sbb = 2 * rr / (1 + rr) if rr > -1 else np.nan
+        per_sh.append({"region_id": int(rid), "region": REGION_NAMES.get(rid, "?"),
+                       "n": int(len(s)), "split_half_rank_r": round(rr, 4),
+                       "spearman_brown_reliability": round(float(sbb), 4)})
+        print(f"    {rid:<3} {REGION_NAMES.get(rid,'?'):<28} {len(s):>6} "
+              f"{rr:>+8.4f} {sbb:>8.4f}")
+    res["split_half_reliability"] = {
+        "n": int(len(sh)),
+        "half_length_pearson_r": round(r_p, 4),
+        "half_length_spearman_r": round(r_s, 4),
+        "spearman_brown_full_length_pearson": round(sb_p, 4),
+        "spearman_brown_full_length_rank": round(sb_s, 4),
+        "headline_rho": rho_hd,
+        "headline_rho_disattenuated_by_split_half": round(rho_hd / np.sqrt(sb_s), 4),
+        "per_region": per_sh,
+        "note": ("Model-free test-retest reliability of the per-glacier "
+                 "fractional area trend. Globally 0.77, i.e. the trend is NOT "
+                 "noise-dominated; but it is near zero in Central Europe, "
+                 "South Asia West, New Zealand and Southern Andes, exactly the "
+                 "regions where assertion (c)'s noise/signal ratio exceeds 0.66."),
+    }
+
+    # ── context: is the 0.08-0.17 band diagnostic of anything? ──────────────
+    # The same band is reached by removing region contrasts, which has nothing
+    # to do with Landsat.  Recorded so the epoch-FE number is not read as a
+    # sensor-specific signature.
+    hh = pd.read_csv(HUGONNET, usecols=["glac_id", "dmdtda", "region_id",
+                                        "retreat_rate_km2_per_year", "db_area_km2"],
+                     low_memory=False)
+    hh = hh[np.isfinite(hh["dmdtda"])].copy()
+    hh["fr"] = hh["retreat_rate_km2_per_year"] / hh["db_area_km2"] * 100
+    wr = []
+    for rid, s in hh.groupby("region_id"):
+        if len(s) < 50:
+            continue
+        wr.append({"region_id": int(rid), "n": int(len(s)),
+                   "rho": round(float(stats.spearmanr(s["fr"], s["dmdtda"]).statistic), 4)})
+    nw = sum(v["n"] * v["rho"] for v in wr) / sum(v["n"] for v in wr)
+    hh["fr_d"] = hh["fr"] - hh.groupby("region_id")["fr"].transform("mean")
+    hh["dm_d"] = hh["dmdtda"] - hh.groupby("region_id")["dmdtda"].transform("mean")
+    rho_dm = float(stats.spearmanr(hh["fr_d"], hh["dm_d"]).statistic)
+    r2_dm = float(np.corrcoef(hh["fr_d"], hh["dm_d"])[0, 1] ** 2)
+    print("\n[a2.4] === context: the 0.08-0.17 band is not sensor-specific ===")
+    print(f"  pooled headline rho                    {rho_hd:+.4f}")
+    print(f"  sensor-epoch fixed effects             "
+          f"{a_res['sensor_epoch_fixed_effects']['spearman_rho']:+.4f}")
+    print(f"  placebo blocks, same lengths, no sensor meaning  "
+          f"{a_res['placebo_B_14_9_3_14']['spearman_rho']:+.4f}")
+    print(f"  region-demeaned (no sensor term at all) {rho_dm:+.4f}  R2 {r2_dm:.4f}")
+    print(f"  n-weighted mean within-region rho       {nw:+.4f}")
+    res["context_band_is_not_sensor_specific"] = {
+        "pooled_headline_rho": rho_hd,
+        "sensor_epoch_fe_rho": a_res["sensor_epoch_fixed_effects"]["spearman_rho"],
+        "placebo_B_rho": a_res["placebo_B_14_9_3_14"]["spearman_rho"],
+        "region_demeaned_rho": round(rho_dm, 4),
+        "region_demeaned_r2": round(r2_dm, 4),
+        "n_weighted_mean_within_region_rho": round(float(nw), 4),
+        "within_region_rho": wr,
+        "note": ("Every control that removes a large share of the design "
+                 "variance lands in 0.08-0.17, including controls with no "
+                 "sensor content. The band is therefore not evidence about "
+                 "Landsat."),
+    }
+
+    # ── (c) against the manuscript's own 14.6% number ───────────────────────
+    ep90 = pd.read_csv(COMBINED, usecols=["glac_id", "region_id", "db_area_km2",
+                                          "ice_area_1990", "ice_area_2024"],
+                       low_memory=False)
+    ep90 = ep90.dropna(subset=["ice_area_1990", "ice_area_2024"])
+    ep90 = ep90[ep90["ice_area_1990"] > 0]
+    loss_pct = (1 - ep90["ice_area_2024"] / ep90["ice_area_1990"]) * 100
+    loss_pp = (ep90["ice_area_1990"] - ep90["ice_area_2024"]) / ep90["db_area_km2"] * 100
+    print("\n[a2.4] === (c) denominators: what '14.6' can and cannot mean ===")
+    print(f"  median 1990->2024 loss as % of own 1990 area : {loss_pct.median():.3f}% "
+          f"(n={len(ep90):,}, {ep90['region_id'].nunique()} regions)")
+    print(f"  same loss expressed in pp of db_area          : {loss_pp.median():.3f} pp")
+    print(f"  median |OLS slope| x span / db_area           : "
+          f"{float((dom['slope_base'].abs()/dom['db_area']*100*dom['span_clean_yr']).median()):.3f} pp")
+    res["c_signal_denominators"] = {
+        "n_with_both_endpoints": int(len(ep90)),
+        "n_regions_with_both_endpoints": int(ep90["region_id"].nunique()),
+        "median_loss_pct_of_own_1990_area": round(float(loss_pct.median()), 3),
+        "median_loss_pp_of_db_area": round(float(loss_pp.median()), 3),
+        "median_abs_slope_times_span_pp_of_db_area": round(
+            float((dom["slope_base"].abs() / dom["db_area"] * 100
+                   * dom["span_clean_yr"]).median()), 3),
+        "note": ("The excursion statistic in assertion (c) is pp of db_area; "
+                 "the manuscript's 14.6% is a percentage of each glacier's own "
+                 "1990 area. They are different denominators and must not be "
+                 "divided by one another."),
+    }
 
     # ── (4) dropping 2003 / all of L7 ───────────────────────────────────────
     print("\n[a2.4] === (4) signal retained after deleting 2003 / all of L7 ===")
