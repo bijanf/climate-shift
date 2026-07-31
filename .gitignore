@@ -25,6 +25,13 @@ glaciers/
 # Private review correspondence (cover letter, R-N responses, editor notes)
 paper/review/
 
+# Referee correspondence and manuscript sources for other submissions. Contains
+# a referee's own attachment; must never reach the public remote.
+comments/
+
+# Run logs from scripts/rerun_after_dedup.sh (regenerated, not source)
+rerun_after_dedup.status
+
 # LaTeX build artefacts
 *.aux
 *.bbl
