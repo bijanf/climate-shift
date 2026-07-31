@@ -20,6 +20,7 @@ Encoding
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -27,6 +28,9 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 from scipy import stats
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 CSV = ROOT / "wp8_hugonnet_walltowall.csv"
@@ -97,6 +101,7 @@ def boot_ci(
 def main() -> None:
     apply_theme()
     df = pd.read_csv(CSV)
+    assert_unique(df, context="fig_walltowall source")
     js = json.loads(JSN.read_text())
 
     # ── Build per-region forest table ────────────────────────────

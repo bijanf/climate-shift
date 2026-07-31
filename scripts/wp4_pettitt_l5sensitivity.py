@@ -31,6 +31,7 @@ import pandas as pd
 
 sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
 from glacier_toolkit.analyze.resilience import regime_shift_pettitt
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 RES = ROOT / "glacier_resilience_metrics.csv"
@@ -68,6 +69,7 @@ def load_all_areas() -> pd.DataFrame:
 
 def main() -> None:
     res = pd.read_csv(RES, usecols=["glac_id", "glacier_region", "regime_shift_year"])
+    assert_unique(res, context="wp4 resilience metrics")
     res["is_classical"] = res["glacier_region"].isin(CLASSICAL_REGIONS)
     print(f"Loaded resilience metrics: {len(res):,}")
 

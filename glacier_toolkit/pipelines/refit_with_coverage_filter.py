@@ -34,6 +34,8 @@ import shutil
 import pandas as pd
 from scipy import stats
 
+from glacier_toolkit.canonical import EXCLUDED_REGIONS, assert_unique, deduplicate
+
 
 def refit_region(areas_path, results_path, threshold_frac: float = 0.30, min_years: int = 10):
     ad = pd.read_csv(areas_path, low_memory=False)
@@ -136,7 +138,17 @@ def main():
         rid = int(af.stem.split("_")[-1])
         rp = PAPER_OUT_DIR / f"global_results_region_{rid:02d}.csv"
         if not rp.exists():
-            continue
+            # Silently skipping used to drop New Zealand from the combined table
+            # whenever global_results_region_18.csv was absent. Only regions
+            # outside the analysis domain may be skipped, and never quietly.
+            if rid in EXCLUDED_REGIONS:
+                print(f"  region {rid:02d}: skipped — {EXCLUDED_REGIONS[rid]}")
+                continue
+            raise FileNotFoundError(
+                f"{rp} is missing but region {rid} is inside the analysis domain. "
+                f"Restore it from global_results_region_{rid:02d}_raw.csv before refitting; "
+                "skipping would silently delete the region from global_results_combined.csv."
+            )
 
         raw = pd.read_csv(rp, low_memory=False)
         merged = refit_region(af, rp, threshold_frac=args.threshold, min_years=args.min_years)
@@ -166,9 +178,12 @@ def main():
 
     if cleaned_frames and not args.dry_run:
         combined = pd.concat(cleaned_frames, ignore_index=True)
+        n_raw = len(combined)
+        combined = deduplicate(combined, context="global_results_combined")
+        assert_unique(combined, context="global_results_combined")
         combined.to_csv(PAPER_OUT_DIR / "global_results_combined.csv", index=False)
         print(
-            f"\n  Saved: global_results_combined.csv  ({len(combined)} rows, "
+            f"\n  Saved: global_results_combined.csv  ({n_raw} rows -> {len(combined)} glaciers, "
             f"{combined['region_id'].nunique() if 'region_id' in combined.columns else '?'} regions)\n"
         )
     elif args.dry_run:

@@ -28,6 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..canonical import resolve_rgi_link
 from ..config import PROJECT_ROOT
 
 DEFAULT_RGI_STATS_PATH = PROJECT_ROOT / "glacier_data" / "hugonnet" / "rgi62_stats.csv"
@@ -171,6 +172,15 @@ def enrich_with_rgi(our_df, rgi_df=None, glims_col="glac_id"):
     )
     rgi_slim["terminus_type_rgi"] = rgi_slim["rgi_terminus"].apply(simplify_terminus_type)
 
+    # RGI is 1:many on GLIMSId (109 GLIMS ids fan out globally, 8 inside our
+    # glacier set, up to 6 polygons each). Left-merging without collapsing that
+    # duplicates our rows, so resolve to one RGI polygon per GLIMS id first
+    # (rule R4: largest Area, ties broken lexicographically on RGIId).
+    rgi_slim = resolve_rgi_link(
+        rgi_slim, glims_col="_glims_join_key", id_col="rgi_id", area_col="rgi_area_km2"
+    )
+
+    n_before = len(our_df)
     merged = pd.merge(
         our_df,
         rgi_slim,
@@ -179,6 +189,11 @@ def enrich_with_rgi(our_df, rgi_df=None, glims_col="glac_id"):
         how="left",
         suffixes=("", "_rgi"),
     ).drop(columns=["_glims_join_key"])
+    if len(merged) != n_before:
+        raise AssertionError(
+            f"RGI decoration changed the row count ({n_before} -> {len(merged)}); "
+            "the GLIMS->RGI link is not 1:1."
+        )
 
     if "terminus_type_rgi" in merged.columns:
         if "terminus_type" in merged.columns:

@@ -27,6 +27,8 @@ import json
 
 import pandas as pd
 
+from ..canonical import assert_unique, deduplicate
+
 
 def main():
     parser = argparse.ArgumentParser(description="End-to-end Nature Communications paper pipeline")
@@ -120,6 +122,8 @@ def main():
         except Exception as exc:
             print(f"  RGI enrichment failed: {exc}")
 
+    combined = deduplicate(combined, context="nc_paper_combined")
+    assert_unique(combined, context="nc_paper_combined")
     combined.to_csv(PAPER_OUT_DIR / "global_results_combined.csv", index=False)
     print(f"  Combined: {len(combined)} glaciers across {len(dfs)} regions")
 

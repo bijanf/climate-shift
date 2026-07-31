@@ -25,6 +25,7 @@ of regime-shift years overlaid with the regional median.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -49,6 +50,9 @@ FIG = ROOT / "fig_regime_shifts.png"
 # (Ashman et al. 1994), a hard-bimodal regime.
 
 from sklearn.mixture import GaussianMixture
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 
 def gmm_bimodality(values: np.ndarray, seed: int = 0):
@@ -98,6 +102,7 @@ def gmm_bimodality(values: np.ndarray, seed: int = 0):
 
 def main():
     df = pd.read_csv(RES)
+    assert_unique(df, context="bimodality metrics")
     print(f"loaded {len(df):,} glaciers from {RES.name}")
     df = df.dropna(subset=["retreat_rate_km2_per_year", "regime_shift_year", "glacier_region"])
     df = df[df.regime_shift_year > 1985]

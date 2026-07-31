@@ -21,6 +21,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..canonical import assert_region_consistent, assert_unique, deduplicate, shard_members
+
 PAPER = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 MASTER_CSV = PAPER / "glacier_zfold_master.csv"
 
@@ -75,15 +77,11 @@ def _per_glacier_climate(
 ) -> pd.DataFrame:
     """Per-glacier 40-yr warming anomaly delta_T = mean(T[year>=2005])
     - mean(T[year<2005])."""
-    df = pd.read_parquet(parquet_path, columns=["glac_id", "glacier_region", "year", "t_mean_C"])
+    # Region labels come from the canonical index (via the Pettitt merge),
+    # not from the parquet — its per-row tags predate the dedup relabelling.
+    df = pd.read_parquet(parquet_path, columns=["glac_id", "year", "t_mean_C"])
     df = df.loc[df["t_mean_C"].notna()]
     df["half"] = np.where(df["year"] >= split_year, "late", "early")
-
-    # Mode region per glacier (some glaciers appear in 2 region tags
-    # near regional boundaries; collapse to the most-common region).
-    region_per_glacier = df.groupby("glac_id")["glacier_region"].agg(
-        lambda s: s.value_counts().idxmax()
-    )
 
     pivot = df.groupby(["glac_id", "half"])["t_mean_C"].mean().unstack("half")
     pivot.columns.name = None
@@ -91,8 +89,7 @@ def _per_glacier_climate(
     pivot["delta_T"] = pivot["late"] - pivot["early"]
     pivot["T_late"] = pivot["late"]
     pivot["T_early"] = pivot["early"]
-    pivot = pivot.merge(region_per_glacier.rename("glacier_region"), on="glac_id", how="left")
-    return pivot[["glac_id", "glacier_region", "T_early", "T_late", "delta_T"]]
+    return pivot[["glac_id", "T_early", "T_late", "delta_T"]]
 
 
 def _per_glacier_pettitt(pettitt_path: Path = PETTITT_CSV) -> pd.DataFrame:
@@ -101,7 +98,9 @@ def _per_glacier_pettitt(pettitt_path: Path = PETTITT_CSV) -> pd.DataFrame:
     )
     # Some glaciers appear in multiple regional Pettitt batches; keep
     # the first row (analyses are deterministic across batches).
-    df = df.drop_duplicates(subset=["glac_id"], keep="first")
+    # keep="first" here took whichever region shard the glacier was seen in
+    # first, which is exactly how the wrong region labels propagated (defect B).
+    df = deduplicate(df, context="zfold")
     return df
 
 
@@ -119,7 +118,7 @@ def _per_glacier_resilience(resilience_path: Path = RESILIENCE_CSV) -> pd.DataFr
             "ar1_kendall_tau",
         ],
     )
-    df = df.drop_duplicates(subset=["glac_id"], keep="first")
+    assert_unique(df, context="zfold_resilience")
     return df
 
 
@@ -136,8 +135,16 @@ def build_master_table(write_csv: bool = True) -> pd.DataFrame:
         raise FileNotFoundError(f"No global_areas_region_*.csv files in {PAPER}")
     parts = []
     for f in REGION_FILES:
+        tail = f.stem.split("_")[-1]
+        if not tail.isdigit():
+            continue
+        # Each glacier is taken from its canonical (home) shard only, so
+        # cross-region bounding-box duplicates never mix into the anchors.
+        members = shard_members(int(tail))
+        if not members:
+            continue
         df = pd.read_csv(f, usecols=["glac_id", "year", "ice_area_km2"], low_memory=False)
-        parts.append(df)
+        parts.append(df.loc[df["glac_id"].isin(members)])
     areas = pd.concat(parts, ignore_index=True)
     print(
         f"  loaded {len(areas):,} glacier-year area records "
@@ -165,6 +172,8 @@ def build_master_table(write_csv: bool = True) -> pd.DataFrame:
         f"  {len(merged):,} glaciers in final master table "
         f"({merged['delta_ar1'].notna().sum():,} with resilience metrics)."
     )
+    assert_unique(merged, context="zfold_master")
+    assert_region_consistent(merged, context="zfold_master")
 
     if write_csv:
         MASTER_CSV.parent.mkdir(parents=True, exist_ok=True)

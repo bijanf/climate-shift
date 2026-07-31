@@ -27,12 +27,16 @@ Outputs:
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy.stats import chi2, wilcoxon
 from statsmodels.stats.multitest import multipletests
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 PAPER = ROOT / "glacier_outputs" / "paper"
@@ -58,6 +62,7 @@ def _bh(pvals: np.ndarray, alpha: float = ALPHA) -> tuple[np.ndarray, np.ndarray
 # H1: read existing per-region rho p-values
 # ---------------------------------------------------------------------------
 h1 = pd.read_csv(H1_PATH)
+assert_unique(h1, keys=("glacier_region",), context="wp13 H1")
 h1 = h1[h1["n_glaciers"] >= MIN_GLACIERS].copy()
 h1 = h1[["glacier_region", "n_glaciers", "p_raw", "p_bh"]].rename(
     columns={"p_raw": "h1_p_raw", "p_bh": "h1_p_bh_existing"}
@@ -91,7 +96,8 @@ print("[H1] OK: BH p-values match existing classification within 1e-9.")
 # ---------------------------------------------------------------------------
 # H2: per-region one-sided Wilcoxon signed-rank on delta_rho < 0
 # ---------------------------------------------------------------------------
-gm = pd.read_csv(H2_PATH, usecols=["glacier_region", "delta_rho"])
+gm = pd.read_csv(H2_PATH, usecols=["glac_id", "glacier_region", "delta_rho"])
+assert_unique(gm, context="wp13 H2 metrics")
 h2_rows = []
 for region in regions:
     drho = gm.loc[gm["glacier_region"] == region, "delta_rho"].dropna().to_numpy()
@@ -120,6 +126,7 @@ h2["h2_reject"] = h2_reject
 # H3: per-region chi-square LRT on BIC difference, df=2
 # ---------------------------------------------------------------------------
 bim = pd.read_csv(H3_PATH)
+assert_unique(bim, keys=("glacier_region",), context="wp13 H3")
 # File reports dBIC = BIC(1-comp) - BIC(2-comp); negative => 2-comp favored.
 # LR statistic for the alternative hypothesis (bimodal) is -dBIC when dBIC<0.
 # Mixture-of-Gaussians 2-comp adds 3 parameters over 1-comp (one extra mean,

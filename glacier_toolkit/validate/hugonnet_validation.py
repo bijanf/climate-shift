@@ -21,6 +21,7 @@ import pandas as pd
 from scipy import stats
 
 from ..acquire.hugonnet import find_hugonnet_files, load_hugonnet_pergla
+from ..canonical import assert_unique, deduplicate
 from ..config import PAPER_OUT_DIR
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -213,25 +214,50 @@ def validate_retreat_vs_mass_balance(
             "error": "too few matches",
         }
 
-    x = df[area_col].values
-    y = df[mb_col].values
+    out = _correlation_block(df[area_col].to_numpy(float), df[mb_col].to_numpy(float), n_boot)
 
+    # Size-normalised comparison. The unnormalised form above pits an area
+    # *trend* in km2/yr against a *specific* mass balance in m w.e./yr; area
+    # trend scales with glacier size while specific mass balance is
+    # size-normalised by construction, so part of its near-zero R2 is a unit
+    # artefact rather than a physical decoupling. Normalising both sides raises
+    # R2 from 0.0008 to ~0.09 -- still small, but honest, and this is the form
+    # the manuscript reports as primary.
+    #
+    # db_area (the GLIMS reference the NDSI series and coverage filter are
+    # computed against) is the only valid denominator. rgi_area_km2 reaches
+    # 0.011 km2 because RGI splits GLIMS bodies, which yields fractional rates
+    # as extreme as -1209 %/yr.
+    if "db_area_km2" in df.columns:
+        denom = df["db_area_km2"].where(df["db_area_km2"] > 0)
+        frac = (df[area_col] / denom * 100.0).replace([np.inf, -np.inf], np.nan)
+        ok = frac.notna()
+        if int(ok.sum()) >= 5:
+            norm = _correlation_block(
+                frac[ok].to_numpy(float), df.loc[ok, mb_col].to_numpy(float), n_boot
+            )
+            out.update({f"norm_{k}": v for k, v in norm.items()})
+            out["norm_metric"] = "fractional area change (%/yr) vs dmdtda (m w.e./yr)"
+            out["norm_denominator"] = "db_area_km2"
+
+    return out
+
+
+def _correlation_block(x: np.ndarray, y: np.ndarray, n_boot: int = 1000) -> dict:
+    """Pearson, Spearman, OLS and a bootstrap CI on Pearson r for one pair."""
     pr, pp = stats.pearsonr(x, y)
     sr, sp = stats.spearmanr(x, y)
     fit = stats.linregress(x, y)
 
-    # Bootstrap CI on Pearson r
     rng = np.random.default_rng(42)
-    n = len(df)
+    n = len(x)
     boot_rs = np.empty(n_boot)
     for i in range(n_boot):
         idx = rng.choice(n, size=n, replace=True)
         boot_rs[i] = stats.pearsonr(x[idx], y[idx])[0]
-    ci_lo = float(np.percentile(boot_rs, 2.5))
-    ci_hi = float(np.percentile(boot_rs, 97.5))
 
     return {
-        "n_matched": len(df),
+        "n_matched": n,
         "pearson_r": float(pr),
         "pearson_p": float(pp),
         "spearman_r": float(sr),
@@ -239,8 +265,8 @@ def validate_retreat_vs_mass_balance(
         "slope": float(fit.slope),
         "intercept": float(fit.intercept),
         "r_squared": float(fit.rvalue**2),
-        "bootstrap_ci_lower": ci_lo,
-        "bootstrap_ci_upper": ci_hi,
+        "bootstrap_ci_lower": float(np.percentile(boot_rs, 2.5)),
+        "bootstrap_ci_upper": float(np.percentile(boot_rs, 97.5)),
     }
 
 
@@ -322,6 +348,13 @@ def run_hugonnet_cross_validation(
     if matched.empty:
         return {"n_matched": 0, "error": "no matches"}
 
+    # One row per (glacier, Hugonnet epoch). Without this the frame carries the
+    # cross-region duplication of `our_df` multiplied by the RGI fan-out.
+    n_raw = len(matched)
+    matched = deduplicate(matched, extra_keys=("period",), context="hugonnet_matched")
+    assert_unique(matched, keys=("glac_id", "period"), context="hugonnet_matched")
+    print(f"  Deduplicated {n_raw} -> {len(matched)} (glacier, period) records")
+
     # Validate
     stats_result = validate_retreat_vs_mass_balance(matched)
     stats_result["match_method"] = method
@@ -336,7 +369,13 @@ def run_hugonnet_cross_validation(
         f"    Bootstrap 95% CI: [{stats_result['bootstrap_ci_lower']:+.3f}, "
         f"{stats_result['bootstrap_ci_upper']:+.3f}]"
     )
-    print(f"    R²:               {stats_result['r_squared']:.3f}")
+    print(f"    R²:               {stats_result['r_squared']:.5f}")
+    if "norm_r_squared" in stats_result:
+        print("\n  Size-normalised (primary, fractional %/yr vs m w.e./yr):")
+        print(f"    n matched:        {stats_result['norm_n_matched']}")
+        print(f"    Pearson r:        {stats_result['norm_pearson_r']:+.4f}")
+        print(f"    Spearman ρ:       {stats_result['norm_spearman_r']:+.4f}")
+        print(f"    R²:               {stats_result['norm_r_squared']:.5f}")
 
     # Save outputs
     matched.to_csv(out_dir / "hugonnet_matched.csv", index=False)

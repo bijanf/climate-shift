@@ -37,6 +37,9 @@ import matplotlib.pyplot as plt
 from scipy.stats import gaussian_kde
 from sklearn.mixture import GaussianMixture
 
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
+
 plt.rcParams.update(
     {
         "font.family": "sans-serif",
@@ -86,6 +89,7 @@ def load_frac_loss() -> pd.DataFrame:
             "endpoint areas; this figure refuses to fabricate data."
         )
     df = pd.read_csv(SRC, low_memory=False)
+    assert_unique(df, context="fig_retreat_distribution source")
     df = df.dropna(subset=["ice_area_1990", "ice_area_2024", "glacier_region"]).copy()
     df = df[(df.ice_area_1990 > 0) & (df.ice_area_2024 >= 0)]
     df["frac_loss"] = 1.0 - df.ice_area_2024 / df.ice_area_1990

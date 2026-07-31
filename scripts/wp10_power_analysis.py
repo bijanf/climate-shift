@@ -18,6 +18,7 @@ paper/figures/fig_power_analysis.pdf
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -27,6 +28,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 # ---------------------------------------------------------------------------
 # Springer Nature figure rcParams (sans-serif 6-7 pt, TrueType, vector PDF)
@@ -192,6 +196,7 @@ def main():
     rng = np.random.default_rng(SEED)
 
     df = pd.read_csv(DATA_CSV)
+    assert_unique(df, context="wp10 metrics")
     df = df[df["frac_loss"].notna() & df["delta_ar1"].notna()].copy()
 
     # Print classical-reference observed rhos for context

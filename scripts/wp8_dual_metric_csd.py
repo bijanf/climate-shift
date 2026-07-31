@@ -37,6 +37,7 @@ import pandas as pd
 from scipy import stats
 
 from glacier_toolkit.analyze import resilience_mass as rm
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 RESILIENCE_CSV = ROOT / "glacier_outputs/paper/glacier_resilience_metrics.csv"
@@ -75,6 +76,7 @@ def classify(area_rho: float, area_p: float, mass_tau: float, mass_p: float) -> 
 def build_dual_metric_table() -> pd.DataFrame:
     # 1.  Area-CSD: per-glacier table → region-aggregated stats
     res = pd.read_csv(RESILIENCE_CSV)
+    assert_unique(res, context="wp8_dual metrics")
     area_pos = (res["ar1_kendall_tau"] > 0) & (res["ar1_kendall_p"] < ALPHA)
     res = res.assign(area_pos=area_pos)
 

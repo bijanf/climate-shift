@@ -38,6 +38,7 @@ import numpy as np
 import pandas as pd
 
 from glacier_toolkit.analyze import resilience as R
+from glacier_toolkit.canonical import assert_unique, load_canonical_index, shard_members
 
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 OUT = ROOT / "glacier_outputs" / "paper" / "glacier_resilience_metrics.csv"
@@ -187,9 +188,18 @@ def main():
             "rgi_area_km2",
         ],
     )
+    # Region labels must NOT be taken from this summary. `glacier_region` here is
+    # whichever shard the glacier was first seen in, which disagreed with the
+    # loop's `region_id` on 29% of rows (defect B). Both labels now come from the
+    # canonical index below; the summary supplies geometry and rates only.
     combined = combined.drop_duplicates(subset="glac_id", keep="first")
+    combined = combined.drop(columns=[c for c in ("glacier_region", "region_id") if c in combined])
     by_glac_summary = combined.set_index("glac_id").to_dict("index")
     print(f"  combined summary for {len(by_glac_summary):,} glaciers")
+
+    index = load_canonical_index()
+    labels = index.set_index("glac_id")[["rgi_o1_region", "glacier_region"]].to_dict("index")
+    print(f"  canonical index: {len(index):,} glaciers, {int(index['in_domain'].sum()):,} in domain")
 
     region_files = sorted((ROOT / "glacier_outputs" / "paper").glob("global_areas_region_*.csv"))
     print(f"[{time.strftime('%H:%M:%S')}] {len(region_files)} region area CSVs")
@@ -197,14 +207,23 @@ def main():
     rows = []
     for rf in region_files:
         rid = int(rf.stem.split("_")[-1])
+        # Every in-domain glacier belongs to exactly one shard, so this visits
+        # each glacier once instead of recomputing HMA boundary glaciers three
+        # times (defect A) — and it drops the out-of-domain leakage (rule R2).
+        members = shard_members(rid)
+        if not members:
+            print(f"  region {rid:02d}: no in-domain glaciers, skipping", flush=True)
+            continue
+
         print(f"  region {rid:02d}: reading {rf.name} …", flush=True)
         df = pd.read_csv(rf, usecols=["glac_id", "year", "ice_area_km2", "db_area"])
         df = df.dropna(subset=["glac_id", "year", "ice_area_km2"])
+        df = df[df["glac_id"].isin(members)]
         df = df[(df["year"] >= YEAR_START) & (df["year"] <= YEAR_END)]
         df = _coverage_filter(df)
 
         n_g = df["glac_id"].nunique()
-        print(f"    {n_g:,} glaciers passing coverage filter", flush=True)
+        print(f"    {n_g:,} of {len(members):,} canonical glaciers pass coverage", flush=True)
 
         for gid, g in df.groupby("glac_id"):
             area_arr = _build_year_array(g)
@@ -216,11 +235,15 @@ def main():
             if metrics is None:
                 continue
             metrics["glac_id"] = gid
-            metrics["region_id"] = rid
+            # Rule R1: both labels come from the canonical index, never from the
+            # shard the glacier happened to be read from, and never from a
+            # keep="first" summary join.
+            lab = labels[gid]
+            metrics["region_id"] = int(lab["rgi_o1_region"])
+            metrics["glacier_region"] = lab["glacier_region"]
             sm = by_glac_summary.get(gid, {})
             metrics["lat"] = sm.get("lat", np.nan)
             metrics["lon"] = sm.get("lon", np.nan)
-            metrics["glacier_region"] = sm.get("glacier_region", "")
             metrics["ice_area_1990"] = sm.get("ice_area_1990", np.nan)
             metrics["ice_area_2024"] = sm.get("ice_area_2024", np.nan)
             metrics["retreat_rate_km2_per_year"] = sm.get("retreat_rate_km2_per_year", np.nan)
@@ -269,6 +292,7 @@ def main():
             "n_years_late",
         ]
     ]
+    assert_unique(out, context="glacier_resilience_metrics")
     out.to_csv(OUT, index=False)
     print(f"  wrote {OUT}  ({len(out):,} glaciers)")
     print(f"  elapsed: {time.time() - t0:.1f} s")

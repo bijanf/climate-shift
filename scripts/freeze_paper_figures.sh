@@ -6,6 +6,10 @@
 # PDFs. paper/figures/ is gitignored (only .gitkeep is tracked), so the copied
 # PDFs stay local.
 #
+# Figure set for the Science Advances submission (area-mass decoupling paper).
+# Main figures are written directly to paper/figures/ by their builders:
+#   scripts/make_fig1_record.py .. scripts/make_fig5_blind_fraction.py
+#
 # Usage:
 #   bash scripts/freeze_paper_figures.sh
 
@@ -17,17 +21,18 @@ DST="${REPO_ROOT}/paper/figures"
 
 mkdir -p "${DST}"
 
-# Main-text figures
+# Main-text figures (built straight into paper/figures/)
 main_figs=(
-    fig1_global_hero.pdf
-    fig_hero_resilience.pdf
-    fig_retreat_distribution.pdf
-    fig_resilience_phaseportrait.pdf
-    fig_committed_cone.pdf
+    fig1_record.pdf
+    fig2_decoupling.pdf
+    fig3_drivers.pdf
+    fig4_admissibility.pdf
+    fig5_blind_fraction.pdf
 )
 
-# Supplementary figures — flattened from subdirs
+# Supplementary figures — flattened from SRC
 si_figs_flat=(
+    fig_retreat_distribution.pdf
     fig_tau_R_per_region.pdf
     fig_wgms_only_sensitivity.pdf
     fig_objective_classification.pdf
@@ -38,16 +43,10 @@ si_figs_flat=(
     fig_permutation_null.pdf
     fig_pettitt_injection.pdf
     fig_surrogate_comparison.pdf
-    fig_concept.pdf
-    fig_zfold_empirical.pdf
-    fig_regime_ridgeline.pdf
     fig_spatial_coherence.pdf
-    fig_holocene_envelope.pdf
     fig_hugonnet_walltowall.pdf
     fig_l5_pettitt_sensitivity.pdf
-    figS_feedback_chain.pdf
     figS_multimetric.pdf
-    figS_iconic_collage.pdf
 )
 
 # Supplementary figures that live in subdirectories of SRC
@@ -65,8 +64,7 @@ maybe_copy() {
         cp "${src_path}" "${DST}/${dst_name}"
         copied=$((copied + 1))
     elif [[ -f "${DST}/${dst_name}" ]]; then
-        # Some builders (e.g. make_fig1_global_hero.py) write directly to
-        # paper/figures/ — that's fine, nothing to copy.
+        # Main figures are written directly to paper/figures/ — nothing to copy.
         already_in_place=$((already_in_place + 1))
     else
         echo "MISSING: neither ${src_path} nor ${DST}/${dst_name} exists"

@@ -32,6 +32,8 @@ import json
 import numpy as np
 import pandas as pd
 
+from ..canonical import assert_unique, deduplicate
+
 
 def _season_for(lat: float) -> list[int]:
     from glacier_toolkit.config import (
@@ -259,6 +261,8 @@ def main():
         cache_path=str(precip_cache),
     )
     enriched_path = out_dir / "per_glacier_with_precip.csv"
+    enriched = deduplicate(enriched, context="multipathway_enriched")
+    assert_unique(enriched, context="multipathway_enriched")
     enriched.to_csv(enriched_path, index=False)
 
     n_valid = enriched["precip_trend_mm_per_decade"].notna().sum()

@@ -23,6 +23,8 @@ from pathlib import Path
 import pandas as pd
 from scipy.spatial import cKDTree
 
+from glacier_toolkit.canonical import assert_unique, deduplicate
+
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 DUSS_DIR = (
     ROOT
@@ -170,7 +172,8 @@ def main() -> None:
 
     out = pd.concat(all_pieces, ignore_index=True)
     out = out.rename(columns={"RGIId": "rgi_id"})
-    out = out.drop_duplicates(subset=["glac_id", "year"])
+    out = deduplicate(out, extra_keys=("year",), context="dussaillant")
+    assert_unique(out, keys=("glac_id", "year"), context="dussaillant")
     out = out.sort_values(["glac_id", "year"]).reset_index(drop=True)
 
     OUT_CSV.parent.mkdir(parents=True, exist_ok=True)

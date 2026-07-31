@@ -46,6 +46,7 @@ This script is deterministic given the fixed seed.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -56,6 +57,9 @@ import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
 from statsmodels.stats.multitest import multipletests
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 # -----------------------------------------------------------------------------
 # Paths
@@ -143,6 +147,7 @@ print("WP9 objective classification")
 print("=" * 78)
 
 metrics = pd.read_csv(METRICS_CSV)
+assert_unique(metrics, context="wp9 metrics")
 heuristic = pd.read_csv(HEURISTIC_CSV)
 
 # Build glacier-level analytic frame: drop rows missing either variable.

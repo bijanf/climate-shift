@@ -28,6 +28,8 @@ import json
 import pandas as pd
 from scipy import stats
 
+from ..canonical import assert_unique, deduplicate
+
 
 def compute_per_region_hugonnet_coupling(matched_df: pd.DataFrame) -> pd.DataFrame:
     """For each region in matched_df, compute Spearman ρ of warming vs dmdtda.
@@ -161,9 +163,12 @@ def main():
                 d["region_id"] = region_id
             frames.append(d)
         combined = pd.concat(frames, ignore_index=True)
+        combined = deduplicate(combined, context="sign_flip_combined")
+        assert_unique(combined, context="sign_flip_combined")
         combined.to_csv(combined_path, index=False)
     else:
         combined = pd.read_csv(combined_path)
+        assert_unique(combined, context="global_results_combined")
 
     print(
         f"  Combined df: {len(combined)} glaciers across {combined['glacier_region'].nunique()} regions"
@@ -184,9 +189,15 @@ def main():
     if matched.empty:
         print("  No matches by RGI ID.")
         return
-    print(f"  Matched {len(matched)} glaciers")
+    n_raw = len(matched)
+    matched = deduplicate(matched, extra_keys=("period",), context="sign_flip_matched")
+    assert_unique(matched, keys=("glac_id", "period"), context="sign_flip_matched")
+    print(f"  Matched {n_raw} -> {len(matched)} glaciers after deduplication")
 
     # ── Per-region sign-flip table ───────────────────────────────────────
+    # All regions are reported. SI Table S5 previously tabulated a hand-pruned
+    # 6-region subset and claimed "five of six regions agree", omitting three
+    # of the four disagreements present in the full table.
     table = compute_per_region_hugonnet_coupling(matched)
     table_path = out_dir / "sign_flip_per_region.csv"
     table.to_csv(table_path, index=False)

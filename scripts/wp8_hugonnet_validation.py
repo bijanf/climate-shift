@@ -20,6 +20,7 @@ Output:
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -27,6 +28,9 @@ import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 from scipy import stats
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 HUG = ROOT / "hugonnet_validation_table.csv"
@@ -80,7 +84,9 @@ def main():
     apply_theme()
 
     hug = pd.read_csv(HUG)
+    assert_unique(hug, context="wp8_validation hugonnet")
     res = pd.read_csv(RES).dropna(subset=["lat", "lon"]).reset_index(drop=True)
+    assert_unique(res, context="wp8_validation metrics")
     print(f"Hugonnet glaciers: {len(hug)}")
     print(f"Resilience metrics: {len(res):,}")
 

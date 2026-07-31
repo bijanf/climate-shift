@@ -26,11 +26,15 @@ Outputs
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import stats
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 MATCH = ROOT / "validation" / "hugonnet_matched.csv"
@@ -73,6 +77,7 @@ def boot_spearman_ci(
 def main() -> None:
     # Load wall-to-wall matched join (33 461 rows of {glac_id, rgiid, period, …})
     match = pd.read_csv(MATCH)
+    assert_unique(match, keys=("glac_id", "period"), context="wp8_walltowall matched")
     print(f"Hugonnet matched rows (all periods): {len(match):,}")
     print(f"Distinct periods: {sorted(match.period.dropna().unique())}")
 
@@ -82,6 +87,7 @@ def main() -> None:
 
     # Load resilience metrics and join on glac_id
     res = pd.read_csv(RES)
+    assert_unique(res, context="wp8_walltowall metrics")
     print(f"Resilience metrics rows: {len(res):,}")
 
     keep = ["glac_id", "delta_ar1", "delta_rho", "ar1_kendall_tau", "ar1_kendall_p", "frac_loss"]

@@ -14,7 +14,8 @@ Procedure:
   - Null: shuffle the 'glacier_region' label across all glaciers 10,000
     times (preserving the joint distribution of (delta_ar1, frac_loss)),
     recompute the spread under each shuffle.
-  - Empirical p = fraction of null spreads >= observed.
+  - Empirical p = (1 + #{null spreads >= observed}) / (1 + n_permutations),
+    the add-one estimator of Davison & Hinkley (1997) — never exactly 0.
 
 Outputs (absolute paths):
   - glacier_outputs/paper/permutation_test_regions.json
@@ -27,6 +28,7 @@ Seed: 42. Honest reporting only — no fudged numbers.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -37,6 +39,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
+
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
 
 # ---------------------------------------------------------------------------
 # Springer Nature figure rc params (Helvetica/Arial, 6-7 pt, vector, type 42)
@@ -121,6 +126,7 @@ def regional_rho_spread(
 def main() -> None:
     print(f"[wp14] Loading {IN_CSV}")
     df = pd.read_csv(IN_CSV, usecols=["glac_id", "glacier_region", "delta_ar1", "frac_loss"])
+    assert_unique(df, context="wp14 metrics")
     n_total = len(df)
 
     # Drop rows where delta_ar1 or frac_loss is NaN.
@@ -176,7 +182,10 @@ def main() -> None:
     # ---------- p-value ----------
     finite = np.isfinite(null_spreads)
     n_finite = int(finite.sum())
-    p_empirical = float((null_spreads[finite] >= observed_spread).sum() / n_finite)
+    # Add-one estimator (Davison & Hinkley 1997): an empirical p-value is
+    # never exactly 0 — with no exceedances the honest bound is 1/(n+1).
+    n_exceed = int((null_spreads[finite] >= observed_spread).sum())
+    p_empirical = float((1 + n_exceed) / (1 + n_finite))
 
     pct = {
         "p01": float(np.percentile(null_spreads[finite], 1)),

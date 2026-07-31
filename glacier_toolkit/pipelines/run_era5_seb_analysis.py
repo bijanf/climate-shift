@@ -27,6 +27,8 @@ import argparse
 import numpy as np
 import pandas as pd
 
+from ..canonical import assert_unique, deduplicate
+
 
 def main():
     parser = argparse.ArgumentParser(description="ERA5 SEB-variable extended multipathway")
@@ -37,6 +39,12 @@ def main():
         "--refresh",
         action="store_true",
         help="Recompute ERA5 SEB cache from scratch",
+    )
+    parser.add_argument(
+        "--cache-only",
+        action="store_true",
+        help="Never call Earth Engine: use the cached SEB trends as-is and "
+        "leave uncached glaciers with NaN SEB covariates",
     )
     args = parser.parse_args()
 
@@ -74,7 +82,22 @@ def main():
     have_ids = set(cached_seb["glac_id"]) if len(cached_seb) else set()
     missing = want[~want["glac_id"].isin(have_ids)]
 
-    if args.refresh or len(missing) > 0:
+    if args.cache_only:
+        if len(missing) > 0:
+            by_region = (
+                enriched.loc[enriched["glac_id"].isin(missing["glac_id"])]
+                .groupby("glacier_region")["glac_id"]
+                .nunique()
+                .sort_values(ascending=False)
+            )
+            print(
+                f"  --cache-only: skipping ERA5 extraction for {len(missing)} "
+                "uncached glaciers (NaN SEB covariates):"
+            )
+            for region, n in by_region.items():
+                print(f"    {region:28s} {n:6d}")
+        seb_df = cached_seb
+    elif args.refresh or len(missing) > 0:
         if args.refresh:
             print(f"  Refreshing: extracting ERA5 SEB for all {len(want)} glaciers")
             target = want
@@ -102,6 +125,8 @@ def main():
     # ── Join SEB trends into the per-glacier df ──────────────────────────
     merged = pd.merge(enriched, seb_df, on="glac_id", how="left")
     joined_path = out_dir / "per_glacier_with_precip_and_seb.csv"
+    merged = deduplicate(merged, context="era5_seb_joined")
+    assert_unique(merged, context="era5_seb_joined")
     merged.to_csv(joined_path, index=False)
 
     # ── Extended multipathway controls: add SEB as covariates ────────────

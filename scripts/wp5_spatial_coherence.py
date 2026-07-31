@@ -44,6 +44,7 @@ from sklearn.neighbors import BallTree
 
 sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
 from glacier_toolkit.analyze.resilience import detrend
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift/glacier_outputs/paper")
 RES = ROOT / "glacier_resilience_metrics.csv"
@@ -226,6 +227,7 @@ def main() -> None:
 
     # Merge with regional resilience metrics for regional breakdown
     res_meta = pd.read_csv(RES, usecols=["glac_id", "glacier_region"])
+    assert_unique(res_meta, context="wp5 resilience metrics")
     merged = valid.merge(res_meta, on="glac_id", how="left")
     grp = merged.dropna(subset=["glacier_region"]).groupby("glacier_region")
     region = grp["delta_coherence"].agg(

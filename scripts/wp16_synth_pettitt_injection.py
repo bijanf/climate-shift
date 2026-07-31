@@ -54,6 +54,7 @@ plt.rcParams.update(
 
 sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
 from glacier_toolkit.analyze.resilience import regime_shift_pettitt
+from glacier_toolkit.canonical import assert_unique
 
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 RES_CSV = ROOT / "glacier_outputs/paper/glacier_resilience_metrics.csv"
@@ -97,6 +98,7 @@ def empirical_phi_and_step() -> tuple[float, float]:
     unit, sign negative — area contracts after the regime shift).
     """
     df = pd.read_csv(RES_CSV)
+    assert_unique(df, context="wp16 metrics")
     pool = df[df["glacier_region"].isin(POOL_REGIONS)]
     phi = float(np.nanmedian(pool["ar1_early"]))
     # Step size — synthetic per protocol: -1 standardised unit

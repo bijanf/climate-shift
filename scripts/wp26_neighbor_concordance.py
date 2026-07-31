@@ -39,6 +39,9 @@ import numpy as np
 import pandas as pd
 from scipy.spatial import cKDTree
 
+sys.path.insert(0, "/home/bijanf/Documents/climate_shift")
+from glacier_toolkit.canonical import assert_unique
+
 ROOT = Path("/home/bijanf/Documents/climate_shift")
 RES_CSV = ROOT / "glacier_outputs/paper/glacier_resilience_metrics.csv"
 OUT_CSV = ROOT / "glacier_outputs/paper/wp26_neighbor_concordance.csv"
@@ -96,9 +99,18 @@ def compute_neighbor_discordance(
     for i in sig_idx:
         # Query k+1 nearest (we'll drop self)
         dists, neighbours = tree.query(xyz[i], k=k + 1, distance_upper_bound=chord)
-        # Drop self (distance 0) and any infinite distances (beyond chord)
-        keep = (neighbours != i) & np.isfinite(dists)
-        neighbours = neighbours[keep]
+        # Drop self and any infinite distances (beyond chord).
+        #
+        # Excluding only the self *row index* was not enough while the input
+        # carried duplicate rows for the same glacier: the copies sit at
+        # distance exactly 0 with an identical sign, so they were always picked
+        # first by the k-nearest query and always counted as concordant. That
+        # is what produced the published 16% discordance in place of 24%.
+        # Guard on the glacier identity so the function is correct regardless
+        # of whether its caller deduplicated.
+        valid = np.isfinite(dists)
+        neighbours = neighbours[valid]
+        neighbours = neighbours[glacier_id[neighbours] != glacier_id[i]]
         if len(neighbours) == 0:
             rows.append(
                 {
@@ -197,6 +209,7 @@ def main() -> int:
     print("=" * 78)
 
     df = pd.read_csv(RES_CSV)
+    assert_unique(df, context="wp26 metrics")
     # Require non-null AR1 Kendall tau and lat/lon
     df = df.dropna(subset=["ar1_kendall_tau", "ar1_kendall_p", "lat", "lon"]).copy()
     print(f"Glaciers with valid AR1 + position: {len(df):,}")
