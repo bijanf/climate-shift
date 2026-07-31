@@ -1,4 +1,6 @@
-"""Figure 3 — what drives area change: geometry, not local warming.
+"""RETIRED. This script produced the deleted R3 figure (paper/figures/fig3_drivers.pdf); it is retained only for provenance and is no longer part of the build.
+
+Figure 3 — what drives area change: geometry, not local warming.
 
 Panels (Science Advances full width, 18.4 cm):
     A   Standardised coefficients of the pooled retreat-rate model

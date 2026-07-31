@@ -49,7 +49,35 @@ def apply_style() -> None:
     plt.rcParams.update(
         {
             "font.family": "sans-serif",
-            "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
+            # Helvetica and Arial are not installed on the build machine, so
+            # matplotlib silently fell through to DejaVu Sans -- which is not
+            # the journal's face and is metrically unrelated to it. Nimbus Sans
+            # and Liberation Sans are metric-compatible clones of Helvetica and
+            # Arial respectively and are both present; they are listed ahead of
+            # DejaVu so the fallback is a correct substitution rather than an
+            # arbitrary one. Verify the embedded face with `pdffonts` after
+            # regenerating any figure.
+            # Liberation Sans is listed ahead of Nimbus Sans deliberately.
+            # Both are metric-compatible, but Nimbus Sans is an OTF/CFF face,
+            # and with pdf.fonttype 42 matplotlib embeds it in a /FontFile2
+            # stream declared CIDFontType2 -- a type/stream mismatch that
+            # poppler warns about and a journal preflight may reject.
+            # Liberation Sans is TrueType and embeds cleanly.
+            "font.sans-serif": [
+                "Helvetica",
+                "Arial",
+                "Liberation Sans",
+                "Nimbus Sans",
+                "DejaVu Sans",
+            ],
+            # Without this, every $...$ label silently re-embeds DejaVu from
+            # matplotlib's default mathtext set, whatever font.sans-serif says.
+            # That is why every figure in the previous submission carried
+            # DejaVu despite the family being set correctly.
+            "mathtext.fontset": "custom",
+            "mathtext.rm": "Liberation Sans",
+            "mathtext.it": "Liberation Sans:italic",
+            "mathtext.bf": "Liberation Sans:bold",
             "font.size": 6,
             "axes.labelsize": 7,
             "axes.titlesize": 7,

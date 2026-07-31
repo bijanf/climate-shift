@@ -25,7 +25,9 @@ mkdir -p "${DST}"
 main_figs=(
     fig1_record.pdf
     fig2_decoupling.pdf
-    fig3_drivers.pdf
+    # fig3_drivers.pdf retired: it was the R3 figure, R3 was deleted from
+    # main_sciadv_v2.tex, and the PDF has been removed.  Its builder,
+    # scripts/make_fig3_drivers.py, is kept for provenance only.
     fig4_admissibility.pdf
     fig5_blind_fraction.pdf
 )
